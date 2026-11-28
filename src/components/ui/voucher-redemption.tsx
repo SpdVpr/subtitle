@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useAuth } from '@/hooks/useAuth'
+import { authFetch } from '@/lib/auth-fetch'
 import { 
   Gift, 
   CheckCircle, 
@@ -41,14 +42,13 @@ export function VoucherRedemption({ onRedemptionSuccess }: VoucherRedemptionProp
     setSuccess(null)
 
     try {
-      const response = await fetch('/api/vouchers/redeem', {
+      const response = await authFetch('/api/vouchers/redeem', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          voucherCode: voucherCode.trim(),
-          userId: user.uid
+          voucherCode: voucherCode.trim()
         })
       })
 

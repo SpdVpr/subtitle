@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/hooks/useAuth'
+import { authFetch } from '@/lib/auth-fetch'
 import { analytics } from '@/lib/analytics'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -92,14 +93,13 @@ export default function FeedbackPage() {
         url: window.location.href,
         locale: 'en',
         captchaAnswer: userAnswer, // Include CAPTCHA answer for server verification
-        userId: user?.uid,
         userEmail: user?.email,
         userName: user?.displayName
       }
 
       console.log('📤 Sending feedback payload:', payload)
 
-      const response = await fetch('/api/feedback', {
+      const response = await authFetch('/api/feedback', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

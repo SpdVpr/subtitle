@@ -2,6 +2,7 @@
 
 import { useState, useEffect, createContext, useContext } from 'react'
 import { useAuth } from './useAuth'
+import { authFetch } from '@/lib/auth-fetch'
 import { 
   UserSubscription, 
   UsageStats, 
@@ -102,7 +103,7 @@ export function useSubscriptionProvider(): SubscriptionContextType {
 
   const createCheckoutSession = async (priceId: string): Promise<{ url: string }> => {
     try {
-      const response = await fetch('/api/stripe/checkout', {
+      const response = await authFetch('/api/stripe/checkout', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

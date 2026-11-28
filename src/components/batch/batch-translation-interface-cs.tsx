@@ -232,7 +232,7 @@ export function BatchTranslationInterfaceCS() {
 
         try {
           // Use streaming API for real progress updates
-          const response = await fetch('/api/translate-stream', {
+          const response = await authFetch('/api/translate-stream', {
             method: 'POST',
             body: formData
           })

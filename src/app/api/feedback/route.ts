@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAdminDb } from '@/lib/firebase-admin'
+import { verifyUser } from '@/lib/user-auth-server'
 
 const feedbackSchema = z.object({
   feedback: z.string().min(10, 'Feedback must be at least 10 characters').max(1000, 'Feedback must be less than 1000 characters'),
@@ -130,6 +131,23 @@ export async function POST(request: NextRequest) {
       )
     }
 
+    // Who sent it comes from the verified ID token, never from the body: a
+    // body-supplied userId let anyone file feedback into another user's
+    // "My feedback" thread and pose as a registered user. Anonymous senders
+    // may still leave a contact email, stored without a userId.
+    const authUser = await verifyUser(request)
+    const identity = authUser
+      ? {
+          userId: authUser.uid,
+          userEmail: authUser.email,
+          userName: validatedData.userName?.trim().slice(0, 100) || null,
+        }
+      : {
+          userId: null,
+          userEmail: validatedData.userEmail || null,
+          userName: null,
+        }
+
     // Save feedback to Firestore
     try {
       const db = getAdminDb()
@@ -143,18 +161,11 @@ export async function POST(request: NextRequest) {
         userAgent: validatedData.userAgent,
         status: 'new', // new, read, resolved, replied
         priority: 'normal', // low, normal, high
-        // User identification (if logged in)
-        userId: validatedData.userId || null,
-        userEmail: validatedData.userEmail || null,
-        userName: validatedData.userName || null
+        // User identification (verified token, or anonymous contact email)
+        ...identity
       }
 
-      console.log('📝 Feedback API - Received data:', {
-        userId: validatedData.userId,
-        userEmail: validatedData.userEmail,
-        userName: validatedData.userName
-      })
-      console.log('📝 Feedback API - Saving to Firestore:', feedbackData)
+      console.log('📝 Feedback API - Saving feedback from', identity.userId ? `user ${identity.userId}` : 'anonymous')
 
       // Use Firebase Admin SDK to add document
       await db.collection('feedback').add(feedbackData)

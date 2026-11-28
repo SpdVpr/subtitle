@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAdminDb } from '@/lib/firebase-admin'
+import { requireAdmin } from '@/lib/admin-auth-server'
 
 const replySchema = z.object({
   reply: z.string().min(10, 'Reply must be at least 10 characters').max(2000, 'Reply must be less than 2000 characters'),
-  adminId: z.string(),
-  adminName: z.string(),
+  // Display name only. Who replied is taken from the verified admin token.
+  adminName: z.string().trim().max(100).optional(),
 })
 
 export async function POST(
@@ -13,17 +14,24 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    // Admin-only: this used to accept anyone, which let outsiders post forged
+    // "Admin Response" replies (and user notifications) on any feedback.
+    const auth = await requireAdmin(request)
+    if ('response' in auth) return auth.response
+
     const { id } = await params
     const body = await request.json()
 
-    console.log('📝 ========================================')
-    console.log('📝 Reply API called for feedback:', id)
-    console.log('📝 Reply data:', body)
-    console.log('📝 ========================================')
-    
+    console.log('📝 Reply API called for feedback:', id, 'by', auth.ctx.email)
+
     // Validate the request body
-    const validatedData = replySchema.parse(body)
-    
+    const parsed = replySchema.parse(body)
+    const validatedData = {
+      reply: parsed.reply,
+      adminId: auth.ctx.uid,
+      adminName: parsed.adminName || auth.ctx.email,
+    }
+
     const db = getAdminDb()
     const feedbackRef = db.collection('feedback').doc(id)
     

@@ -1,10 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { stripe as serverStripe, SUBSCRIPTION_PLANS } from '@/lib/stripe-server'
-import { headers } from 'next/headers'
+import { verifyUser } from '@/lib/user-auth-server'
 
 export async function POST(request: NextRequest) {
   try {
-    const { plan, userId, userEmail } = await request.json()
+    // The subscription is attached to the verified caller, not to a
+    // body-supplied userId/email.
+    const authUser = await verifyUser(request)
+    if (!authUser) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+    const userId = authUser.uid
+    const userEmail = authUser.email
+
+    const { plan } = await request.json()
 
     // Validate plan
     if (!plan || !SUBSCRIPTION_PLANS[plan as keyof typeof SUBSCRIPTION_PLANS]) {
@@ -32,9 +41,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    // Get the origin for redirect URLs
-    const headersList = await headers()
-    const origin = headersList.get('origin') || 'http://localhost:3001'
+    // Redirect back to this deployment, not to a caller-supplied Origin header
+    const origin = request.nextUrl.origin
 
     // For demo purposes, create a mock session if no real Stripe key
     if (!process.env.STRIPE_SECRET_KEY || process.env.STRIPE_SECRET_KEY.includes('demo_key') || process.env.STRIPE_SECRET_KEY.includes('your_stripe_secret_key_here')) {

@@ -116,14 +116,13 @@ export function FeedbackManagement() {
 
     setIsSendingReply(true)
     try {
-      const response = await fetch(`/api/feedback/${feedbackId}/reply`, {
+      const response = await adminFetch(`/api/feedback/${feedbackId}/reply`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
           reply: replyMessage.trim(),
-          adminId: user.uid,
           adminName: user.displayName || user.email || 'Admin'
         })
       })
@@ -185,14 +184,19 @@ export function FeedbackManagement() {
     }
   }
 
-  const formatDate = (timestamp: any, submittedAt: string) => {
+  const formatDate = (timestamp: any, submittedAt?: string) => {
+    // Firestore Timestamp, its JSON form ({seconds} / {_seconds}), or an ISO
+    // string (replies store repliedAt as a string).
+    const toDate = (value: any): Date | null => {
+      if (!value) return null
+      if (typeof value.toDate === 'function') return value.toDate()
+      if (typeof value === 'string' || typeof value === 'number') return new Date(value)
+      const seconds = value.seconds ?? value._seconds
+      return typeof seconds === 'number' ? new Date(seconds * 1000) : null
+    }
     try {
-      // Try to use Firestore timestamp first
-      if (timestamp && timestamp.toDate) {
-        return timestamp.toDate().toLocaleString()
-      }
-      // Fallback to submitted timestamp
-      return new Date(submittedAt).toLocaleString()
+      const date = toDate(timestamp) ?? toDate(submittedAt)
+      return date && !isNaN(date.getTime()) ? date.toLocaleString() : 'Unknown date'
     } catch {
       return 'Unknown date'
     }
@@ -333,7 +337,9 @@ export function FeedbackManagement() {
                             {item.userEmail && <span className="ml-1">({item.userEmail})</span>}
                             {!item.userName && !item.userEmail && item.userId && <span>User ID: {item.userId.substring(0, 8)}...</span>}
                           </span>
-                          <Badge variant="secondary" className="text-xs">Registered User</Badge>
+                          <Badge variant="secondary" className="text-xs">
+                            {item.userId ? 'Registered User' : 'Contact email (unverified)'}
+                          </Badge>
                         </div>
                       )}
 

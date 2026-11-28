@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { verifyUser } from '@/lib/user-auth-server'
+import rateLimiter from '@/lib/rate-limiter'
 
 // Force Node.js runtime for Firebase Admin SDK
 export const runtime = 'nodejs'
@@ -11,18 +13,31 @@ async function getServerFirestore() {
 
 interface VoucherRedemptionRequest {
   voucherCode: string
-  userId: string
 }
 
 export async function POST(req: NextRequest) {
   try {
+    // Credits go to the verified caller, never to a body-supplied userId.
+    const authUser = await verifyUser(req)
+    if (!authUser) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    }
+    const userId = authUser.uid
+
+    // Slow down code guessing (per instance, best effort).
+    if (rateLimiter.isRateLimited(`voucher:${userId}`, 10, 60 * 60 * 1000)) {
+      return NextResponse.json({
+        error: 'Too many attempts. Please try again later.'
+      }, { status: 429 })
+    }
+
     const body: VoucherRedemptionRequest = await req.json()
-    const { voucherCode, userId } = body
+    const { voucherCode } = body
 
     // Validation
-    if (!voucherCode || !userId) {
-      return NextResponse.json({ 
-        error: 'Voucher code and user ID are required' 
+    if (!voucherCode || typeof voucherCode !== 'string') {
+      return NextResponse.json({
+        error: 'Voucher code is required'
       }, { status: 400 })
     }
 

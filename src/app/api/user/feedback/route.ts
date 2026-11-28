@@ -1,21 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminDb } from '@/lib/firebase-admin'
+import { verifyUser } from '@/lib/user-auth-server'
 
 /**
  * API endpoint for users to view their feedback and admin replies
- * 
- * GET /api/user/feedback?userId=xxx
+ *
+ * GET /api/user/feedback  (Authorization: Bearer <Firebase ID token>)
+ * The user is taken from the verified token; a ?userId= param is ignored.
  */
 export async function GET(request: NextRequest) {
   try {
-    const { searchParams } = new URL(request.url)
-    const userId = searchParams.get('userId')
-
-    if (!userId) {
-      return NextResponse.json({
-        error: 'User ID is required'
-      }, { status: 400 })
+    const authUser = await verifyUser(request)
+    if (!authUser) {
+      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
+    const userId = authUser.uid
 
     // Get Firestore instance
     const db = getAdminDb()

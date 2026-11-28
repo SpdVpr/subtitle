@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/hooks/useAuth'
+import { authFetch } from '@/lib/auth-fetch'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -40,7 +41,7 @@ export default function MyFeedbackPage() {
 
     setIsLoading(true)
     try {
-      const response = await fetch(`/api/user/feedback?userId=${user.uid}`)
+      const response = await authFetch('/api/user/feedback')
 
       if (!response.ok) {
         throw new Error('Failed to load feedback')
