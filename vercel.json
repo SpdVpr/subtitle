@@ -26,6 +26,12 @@
       ]
     }
   ],
+  "crons": [
+    {
+      "path": "/api/cron/traffic-rollup",
+      "schedule": "20 1 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/api/webhooks/stripe",

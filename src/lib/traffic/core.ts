@@ -1,0 +1,490 @@
+/**
+ * First-party, cookieless traffic analytics: the pure parts (validation of the
+ * incoming events, the daily-rotating visitor id, page grouping and the daily
+ * aggregation). No Firestore in here, so it runs in plain Node for
+ * scripts/test-traffic.mjs.
+ *
+ * Nothing is stored on the visitor's device. The IP address is only used,
+ * together with the user agent and a secret that changes every day, to compute
+ * a hash that cannot be linked across days.
+ */
+import { createHash } from 'node:crypto'
+
+export const EVENT_TYPES = [
+  'page_view', 'ping',
+  // translation
+  'translate_intent', 'file_upload', 'translation_start', 'translation_done', 'translation_fail', 'download', 'batch_start',
+  // finding subtitles
+  'search', 'search_open', 'catalog_check', 'catalog_open', 'catalog_translate',
+  // tools
+  'tool_use', 'tool_export', 'video_tool', 'overlay_open',
+  // account
+  'signup_start', 'signup', 'email_verified', 'login',
+  // money
+  'pricing_view', 'checkout', 'purchase',
+  'feedback',
+] as const
+export type TrafficEventType = typeof EVENT_TYPES[number]
+
+/**
+ * Things a visitor did on purpose: the "tried something" step of the funnel.
+ * catalog_check is left out because the title page runs it on its own for the
+ * visitor's language.
+ */
+export const ACTION_TYPES: readonly string[] = [
+  'file_upload', 'translation_start', 'batch_start', 'download',
+  'search', 'search_open', 'catalog_open', 'catalog_translate',
+  'tool_use', 'tool_export', 'video_tool', 'overlay_open',
+]
+
+/** Activities the page itself reports (the path alone cannot tell). */
+const CLIENT_ACTIVITIES = new Set(['translating'])
+
+const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|preview|facebookexternalhit|embedly|quora|whatsapp|telegram|discord|curl|wget|python|node-fetch|axios|go-http|java\/|httpclient|monitor|uptime|pingdom|vercel|phantomjs|selenium|puppeteer|playwright/i
+const OWN_HOSTS = /(^|\.)subtitlebot\.com$|\.vercel\.app$|^localhost$|^127\.0\.0\.1$/
+const MAX_EVENTS = 25
+const MAX_PROPS = 14
+const PRAGUE = 'Europe/Prague'
+
+export interface IncomingEvent {
+  type: TrafficEventType
+  path: string | null
+  refHost: string | null
+  utm: string | null
+  props: Record<string, string | number | boolean>
+}
+
+export function isBot(userAgent: string): boolean {
+  return !userAgent || BOT_UA.test(userAgent)
+}
+
+// Formatters are costly to create and the day rollup calls these per event.
+const DAY_FORMAT = new Intl.DateTimeFormat('en-CA', { timeZone: PRAGUE, year: 'numeric', month: '2-digit', day: '2-digit' })
+const HOUR_FORMAT = new Intl.DateTimeFormat('en-GB', { timeZone: PRAGUE, hour: '2-digit', hourCycle: 'h23' })
+
+/** Prague calendar day, so a "day" in the stats matches the owner's day. */
+export function pragueDay(date = new Date()): string {
+  return DAY_FORMAT.format(date)
+}
+
+export function pragueHour(date: Date): number {
+  return Number(HOUR_FORMAT.format(date)) % 24
+}
+
+/** The UTC instant at which a Prague calendar day starts. */
+export function pragueDayStart(day: string): Date {
+  const [y, m, d] = day.split('-').map(Number)
+  const guess = Date.UTC(y, m - 1, d)
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: PRAGUE, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(new Date(guess))
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value)
+  const wall = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'))
+  return new Date(guess - (wall - guess))
+}
+
+export function shiftDay(day: string, delta: number): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10)
+}
+
+export function visitorId(ip: string, userAgent: string, day: string, secret: string): string {
+  const daySalt = createHash('sha256').update(`${secret}|${day}`).digest('hex')
+  return createHash('sha256').update(`${daySalt}|${ip}|${userAgent}`).digest('hex').slice(0, 16)
+}
+
+function cleanString(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim().slice(0, max)
+  return trimmed || null
+}
+
+/** Lower-case token for ids such as a language code or a tool name. */
+export function cleanToken(value: unknown, max = 40): string | null {
+  const raw = cleanString(value, max)
+  if (!raw) return null
+  const token = raw.toLowerCase().replace(/[^a-z0-9._/-]/g, '')
+  return token || null
+}
+
+export function refHostOf(value: unknown): string | null {
+  const raw = cleanString(value, 300)
+  if (!raw) return null
+  try {
+    const host = new URL(raw).hostname.replace(/^www\./, '').toLowerCase()
+    return host && !OWN_HOSTS.test(host) ? host.slice(0, 80) : null
+  } catch {
+    return null
+  }
+}
+
+function cleanProps(raw: unknown): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {}
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>).slice(0, MAX_PROPS)) {
+    if (!/^[a-z_]{1,24}$/.test(key)) continue
+    if (typeof value === 'boolean') out[key] = value
+    else if (typeof value === 'number' && Number.isFinite(value)) out[key] = Math.round(value * 100) / 100
+    else if (typeof value === 'string' && value.length > 0) out[key] = value.slice(0, 80)
+  }
+  return out
+}
+
+/** Validates the client batch; unknown event types and junk are dropped. */
+export function parseEvents(raw: unknown): IncomingEvent[] {
+  if (!Array.isArray(raw)) return []
+  const events: IncomingEvent[] = []
+  for (const item of raw.slice(0, MAX_EVENTS)) {
+    if (!item || typeof item !== 'object') continue
+    const record = item as Record<string, unknown>
+    if (!(EVENT_TYPES as readonly string[]).includes(String(record.t))) continue
+    const path = cleanString(record.p, 200)
+    events.push({
+      type: record.t as TrafficEventType,
+      path: path && path.startsWith('/') ? path.split(/[?#]/)[0] : null,
+      refHost: refHostOf(record.r),
+      utm: cleanString(record.s, 40)?.toLowerCase().replace(/[^a-z0-9._-]/g, '') || null,
+      props: cleanProps(record.props),
+    })
+  }
+  return events
+}
+
+export function deviceOf(value: unknown): string | null {
+  return value === 'mobile' || value === 'tablet' || value === 'desktop' ? value : null
+}
+
+export function langOfPath(path: string | null | undefined): 'cs' | 'en' {
+  return path === '/cs' || path?.startsWith('/cs/') ? 'cs' : 'en'
+}
+
+export function stripLocale(path: string): string {
+  if (path === '/cs') return '/'
+  return path.startsWith('/cs/') ? path.slice(3) : path
+}
+
+/** "/subtitles/movie/inception-2010" -> "movie/inception-2010" (either locale). */
+export function catalogTitleOf(path: string | null | undefined): string | null {
+  const match = path?.match(/^(?:\/cs)?\/subtitles\/(movie|tv)\/([a-z0-9-]{1,100})\/?$/)
+  return match ? `${match[1]}/${match[2]}` : null
+}
+
+/** Groups the thousands of catalog title pages into one row per type; everything else stays as is. */
+export function pageTemplate(path: string | null | undefined): string {
+  if (!path) return '/'
+  const clean = path.length > 1 ? path.replace(/\/+$/, '') : path
+  const match = clean.match(/^(\/cs)?\/subtitles\/([^/]+)\/[^/]+/)
+  if (match) return `${match[1] ?? ''}/subtitles/${match[2]}/…`
+  return clean.slice(0, 80) || '/'
+}
+
+/** What a visitor is doing, for the live view: what the page reports wins, otherwise the page. */
+export function activityOf(path: string | null, clientActivity?: unknown, clientDetail?: unknown): { activity: string; detail: string | null } {
+  if (typeof clientActivity === 'string' && CLIENT_ACTIVITIES.has(clientActivity)) {
+    return { activity: clientActivity, detail: cleanToken(clientDetail, 20) }
+  }
+  const p = stripLocale(path ?? '/')
+  const title = catalogTitleOf(path)
+  if (title) return { activity: 'catalog_title', detail: title }
+  if (p === '/') return { activity: 'home', detail: null }
+  if (p.startsWith('/translate')) return { activity: 'translator', detail: null }
+  if (p.startsWith('/batch')) return { activity: 'batch', detail: null }
+  if (p.startsWith('/subtitles-search')) return { activity: 'search', detail: null }
+  if (p.startsWith('/subtitles')) return { activity: 'catalog', detail: null }
+  if (p.startsWith('/tools')) return { activity: 'tool', detail: p.split('/')[2] || null }
+  if (/^\/(video-tools|subtitle-popup|preview)/.test(p)) return { activity: 'video', detail: null }
+  if (p.startsWith('/subtitle-editor')) return { activity: 'editor', detail: null }
+  if (p.startsWith('/pricing') || p.startsWith('/buy-credits')) return { activity: 'pricing', detail: null }
+  if (p.startsWith('/success')) return { activity: 'paid', detail: null }
+  if (/^\/(login|register|forgot-password|verify-email)/.test(p)) return { activity: 'auth', detail: null }
+  if (/^\/(dashboard|statistics|analytics|my-feedback)/.test(p)) return { activity: 'account', detail: null }
+  if (p.startsWith('/guides')) return { activity: 'guides', detail: null }
+  if (p.startsWith('/live')) return { activity: 'quiz_stream', detail: null }
+  if (/^\/(feedback|contact)/.test(p)) return { activity: 'contact', detail: null }
+  return { activity: 'browsing', detail: null }
+}
+
+const SOURCE_GROUPS: Array<[RegExp, string]> = [
+  [/^com\.google\.android\.googlequicksearchbox$/, 'google'],
+  [/^com\.google\.android\./, 'android app'],
+  [/(^|\.)google\.[a-z.]+$/, 'google'],
+  [/(^|\.)bing\.com$/, 'bing'],
+  [/(^|\.)duckduckgo\.com$/, 'duckduckgo'],
+  [/(^|\.)yandex\.[a-z.]+$/, 'yandex'],
+  [/(^|\.)yahoo\.[a-z.]+$/, 'yahoo'],
+  [/(^|\.)seznam\.cz$/, 'seznam'],
+  [/(^|\.)ecosia\.org$/, 'ecosia'],
+  [/(^|\.)brave\.com$/, 'brave search'],
+  [/(^|\.)(chatgpt\.com|openai\.com)$/, 'chatgpt'],
+  [/(^|\.)perplexity\.ai$/, 'perplexity'],
+  [/(^|\.)(gemini\.google\.com|bard\.google\.com)$/, 'gemini'],
+  [/(^|\.)(facebook\.com|fb\.com)$/, 'facebook'],
+  [/(^|\.)(t\.co|twitter\.com|x\.com)$/, 'x'],
+  [/(^|\.)reddit\.com$/, 'reddit'],
+  [/(^|\.)youtube\.com$/, 'youtube'],
+]
+
+/** Where a visit came from: campaign tag, else the grouped referrer, else "(direct)". */
+export function sourceOf(refHost: string | null | undefined, utm: string | null | undefined): string {
+  if (utm) return `utm:${utm}`
+  if (!refHost) return '(direct)'
+  for (const [pattern, name] of SOURCE_GROUPS) {
+    if (pattern.test(refHost)) return name
+  }
+  return refHost
+}
+
+// ---------------------------------------------------------------------------
+// Daily aggregation
+// ---------------------------------------------------------------------------
+
+export interface EventRow {
+  visitor: string
+  type: string
+  path: string | null
+  ts: number
+  props: Record<string, unknown>
+}
+
+export interface PresenceRow {
+  visitor: string
+  uid: string | null
+  device: string | null
+  country: string | null
+  blang: string | null
+  landing: string | null
+  ref: string | null
+  utm: string | null
+  active: number
+  visits: number
+}
+
+/** Counted from the app's own collections, not from the events. */
+export interface DbDay {
+  signups: number
+  jobsDone: number
+  jobsFailed: number
+  freeJobs: number
+  translators: number
+  purchases: number
+  buyers: number
+  revenue: number
+}
+
+/** Visitors of a group: all, tried something, started a translation, signed up. */
+export interface Conv { v: number; act: number; tr: number; su: number }
+/** Page views and visitors of a page. */
+export interface PageStat { n: number; v: number }
+
+export interface TrafficDay {
+  day: string
+  visitors: number
+  visits: number
+  pageViews: number
+  logged: number
+  acted: number
+  activeSec: number
+  engaged: number
+  bounced: number
+  counts: Record<string, number>
+  uniq: Record<string, number>
+  activeBuckets: Record<string, number>
+  sources: Record<string, Conv>
+  landings: Record<string, Conv>
+  devices: Record<string, number>
+  countries: Record<string, number>
+  langs: Record<string, number>
+  blangs: Record<string, number>
+  pages: Record<string, PageStat>
+  titles: Record<string, number>
+  hours: number[]
+  targets: Record<string, number>
+  tools: Record<string, number>
+  searchLangs: Record<string, number>
+  searchEmpty: number
+  catalogStatus: Record<string, number>
+  catalogMissing: Record<string, number>
+  signupMethods: Record<string, number>
+  failReasons: Record<string, number>
+  intents: Record<string, number>
+  db: DbDay | null
+}
+
+/** One visitor sitting with a visible tab all night must not skew the average. */
+const ACTIVE_CAP_SEC = 3 * 3600
+export const ACTIVE_BUCKETS: Array<[string, number]> = [
+  ['0–10 s', 10], ['10–30 s', 30], ['30 s–2 min', 120], ['2–5 min', 300], ['5–15 min', 900], ['15+ min', Infinity],
+]
+export const OTHER = '(ostatní)'
+
+function bump(record: Record<string, number>, key: string | null | undefined, by = 1): void {
+  const k = key || '?'
+  record[k] = (record[k] ?? 0) + by
+}
+
+/** Keeps the n biggest keys and folds the rest into OTHER, so shares still add up. */
+export function topN<T>(record: Record<string, T>, n: number, size: (value: T) => number, add: (a: T, b: T) => T): Record<string, T> {
+  const entries = Object.entries(record).sort((a, b) => size(b[1]) - size(a[1]))
+  if (entries.length <= n) return Object.fromEntries(entries)
+  const out: Record<string, T> = Object.fromEntries(entries.slice(0, n))
+  let rest: T | null = null
+  for (const [, value] of entries.slice(n)) rest = rest === null ? value : add(rest, value)
+  if (rest !== null) out[OTHER] = out[OTHER] === undefined ? rest : add(out[OTHER], rest)
+  return out
+}
+
+const topCounts = (record: Record<string, number>, n: number) => topN(record, n, (v) => v, (a, b) => a + b)
+const addConv = (a: Conv, b: Conv): Conv => ({ v: a.v + b.v, act: a.act + b.act, tr: a.tr + b.tr, su: a.su + b.su })
+const addPage = (a: PageStat, b: PageStat): PageStat => ({ n: a.n + b.n, v: a.v + b.v })
+const str = (value: unknown, max = 60): string | null => (typeof value === 'string' && value ? value.slice(0, max) : null)
+
+export function emptyDay(day: string): TrafficDay {
+  return {
+    day, visitors: 0, visits: 0, pageViews: 0, logged: 0, acted: 0, activeSec: 0, engaged: 0, bounced: 0,
+    counts: {}, uniq: {}, activeBuckets: {}, sources: {}, landings: {}, devices: {}, countries: {}, langs: {}, blangs: {},
+    pages: {}, titles: {}, hours: Array(24).fill(0), targets: {}, tools: {}, searchLangs: {}, searchEmpty: 0,
+    catalogStatus: {}, catalogMissing: {}, signupMethods: {}, failReasons: {}, intents: {}, db: null,
+  }
+}
+
+/** Everything the admin page shows about one day, from that day's events and presence rows. */
+export function aggregateDay(day: string, events: EventRow[], presence: PresenceRow[], db: DbDay | null = null): TrafficDay {
+  const out = emptyDay(day)
+  out.db = db
+  const byType = new Map<string, Set<string>>()
+  const pageVisitors = new Map<string, Set<string>>()
+  const pagesOf = new Map<string, number>()
+  const acted = new Set<string>()
+
+  for (const event of events) {
+    bump(out.counts, event.type)
+    let set = byType.get(event.type)
+    if (!set) byType.set(event.type, (set = new Set()))
+    set.add(event.visitor)
+    if (ACTION_TYPES.includes(event.type)) acted.add(event.visitor)
+    const props = event.props ?? {}
+
+    switch (event.type) {
+      case 'page_view': {
+        out.pageViews += 1
+        pagesOf.set(event.visitor, (pagesOf.get(event.visitor) ?? 0) + 1)
+        const template = pageTemplate(event.path)
+        const stat = (out.pages[template] ??= { n: 0, v: 0 })
+        stat.n += 1
+        let seen = pageVisitors.get(template)
+        if (!seen) pageVisitors.set(template, (seen = new Set()))
+        if (!seen.has(event.visitor)) {
+          seen.add(event.visitor)
+          stat.v += 1
+        }
+        const title = catalogTitleOf(event.path)
+        if (title) bump(out.titles, title)
+        out.hours[pragueHour(new Date(event.ts))] += 1
+        break
+      }
+      case 'translation_start':
+        bump(out.targets, str(props.to, 20))
+        break
+      case 'translation_fail':
+        bump(out.failReasons, str(props.error, 60))
+        break
+      case 'translate_intent':
+        bump(out.intents, str(props.from, 40))
+        break
+      case 'tool_use':
+        bump(out.tools, str(props.tool, 30))
+        break
+      case 'search':
+        bump(out.searchLangs, str(props.lang, 20))
+        if (Number(props.results) === 0) out.searchEmpty += 1
+        break
+      case 'catalog_check': {
+        const status = str(props.status, 20)
+        bump(out.catalogStatus, status)
+        if (status === 'missing' || status === 'machine-only') bump(out.catalogMissing, `${str(props.title, 60) ?? '?'} · ${str(props.lang, 10) ?? '?'}`)
+        break
+      }
+      case 'signup':
+        bump(out.signupMethods, str(props.method, 20))
+        break
+    }
+  }
+
+  for (const [type, set] of byType) out.uniq[type] = set.size
+  const visitors = byType.get('page_view') ?? new Set<string>()
+  const translated = byType.get('translation_start') ?? new Set<string>()
+  const signedUp = byType.get('signup') ?? new Set<string>()
+  const presenceOf = new Map(presence.map((row) => [row.visitor, row]))
+  out.visitors = visitors.size
+
+  for (const visitor of visitors) {
+    const row = presenceOf.get(visitor)
+    const active = Math.min(ACTIVE_CAP_SEC, Math.max(0, Math.round(row?.active ?? 0)))
+    const pages = pagesOf.get(visitor) ?? 0
+    out.visits += Math.max(1, row?.visits ?? 1)
+    out.activeSec += active
+    if (active >= 30) out.engaged += 1
+    if (pages <= 1 && active < 10) out.bounced += 1
+    if (row?.uid) out.logged += 1
+    if (acted.has(visitor)) out.acted += 1
+    bump(out.activeBuckets, ACTIVE_BUCKETS.find(([, limit]) => active < limit)?.[0])
+    bump(out.devices, row?.device)
+    bump(out.countries, row?.country)
+    bump(out.langs, langOfPath(row?.landing))
+    bump(out.blangs, row?.blang)
+    const flags: Conv = { v: 1, act: acted.has(visitor) ? 1 : 0, tr: translated.has(visitor) ? 1 : 0, su: signedUp.has(visitor) ? 1 : 0 }
+    const source = sourceOf(row?.ref, row?.utm)
+    out.sources[source] = addConv(out.sources[source] ?? { v: 0, act: 0, tr: 0, su: 0 }, flags)
+    const landing = pageTemplate(row?.landing)
+    out.landings[landing] = addConv(out.landings[landing] ?? { v: 0, act: 0, tr: 0, su: 0 }, flags)
+  }
+
+  // Keep the day document small: long tails fold into OTHER.
+  const byVisitors = (c: Conv) => c.v
+  out.sources = topN(out.sources, 40, byVisitors, addConv)
+  out.landings = topN(out.landings, 40, byVisitors, addConv)
+  out.pages = topN(out.pages, 80, (p) => p.n, addPage)
+  out.countries = topCounts(out.countries, 40)
+  out.blangs = topCounts(out.blangs, 30)
+  out.titles = topCounts(out.titles, 80)
+  out.targets = topCounts(out.targets, 50)
+  out.tools = topCounts(out.tools, 30)
+  out.searchLangs = topCounts(out.searchLangs, 30)
+  out.catalogMissing = topCounts(out.catalogMissing, 60)
+  out.failReasons = topCounts(out.failReasons, 20)
+  out.intents = topCounts(out.intents, 30)
+  return out
+}
+
+/** Adds numbers, number arrays and nested records of b into a. */
+function sumInto(a: Record<string, unknown>, b: Record<string, unknown>): void {
+  for (const [key, value] of Object.entries(b)) {
+    if (typeof value === 'number') {
+      a[key] = (typeof a[key] === 'number' ? (a[key] as number) : 0) + value
+    } else if (Array.isArray(value)) {
+      const target = Array.isArray(a[key]) ? (a[key] as number[]) : (a[key] = [])
+      value.forEach((n, i) => { target[i] = (target[i] ?? 0) + (Number(n) || 0) })
+    } else if (value && typeof value === 'object') {
+      const target = a[key] && typeof a[key] === 'object' ? (a[key] as Record<string, unknown>) : (a[key] = {})
+      sumInto(target as Record<string, unknown>, value as Record<string, unknown>)
+    }
+  }
+}
+
+/** Range totals: "visitors" become visitor-days, like everywhere in these stats. */
+export function mergeDays(days: TrafficDay[], label = 'range'): TrafficDay {
+  const out = emptyDay(label) as unknown as Record<string, unknown>
+  let db: DbDay | null = null
+  for (const day of days) {
+    const { day: _day, db: dayDb, ...rest } = day
+    sumInto(out, rest as unknown as Record<string, unknown>)
+    if (dayDb) {
+      db ??= { signups: 0, jobsDone: 0, jobsFailed: 0, freeJobs: 0, translators: 0, purchases: 0, buyers: 0, revenue: 0 }
+      sumInto(db as unknown as Record<string, unknown>, dayDb as unknown as Record<string, unknown>)
+    }
+  }
+  const merged = out as unknown as TrafficDay
+  merged.db = db
+  if (db) db.revenue = Math.round(db.revenue * 100) / 100
+  return merged
+}

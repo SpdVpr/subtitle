@@ -71,5 +71,28 @@
       ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [
+    {
+      "collectionGroup": "traffic_events",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "traffic_events",
+      "fieldPath": "props",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "traffic_presence",
+      "fieldPath": "expireAt",
+      "ttl": true,
+      "indexes": []
+    },
+    {
+      "collectionGroup": "traffic_presence",
+      "fieldPath": "mins",
+      "indexes": []
+    }
+  ]
 }

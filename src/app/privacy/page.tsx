@@ -22,6 +22,17 @@ export default function PrivacyPage() {
           </section>
           
           <section>
+            <h2 className="text-2xl font-semibold mb-4">Usage Statistics</h2>
+            <p className="text-gray-300 dark:text-muted-foreground leading-relaxed">
+              To learn how the site is used we keep our own statistics, without cookies: the pages you view, the site you came from,
+              and what you do here (searching for subtitles, using a tool, starting, finishing and downloading a translation, signing up,
+              buying credits), together with device type, browser language and country. We do not store IP addresses. Visitors are only
+              told apart by a fingerprint that changes every day, so you cannot be followed across days. For signed-in users the events
+              are linked to the account. The data is deleted after 13 months and only the site owner can see it.
+            </p>
+          </section>
+
+          <section>
             <h2 className="text-2xl font-semibold mb-4">Information Sharing</h2>
             <p className="text-gray-300 dark:text-muted-foreground leading-relaxed">
               We do not sell, trade, or otherwise transfer your personal information to third parties without your consent, except as described in this policy.

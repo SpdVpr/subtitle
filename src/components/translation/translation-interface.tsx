@@ -20,6 +20,7 @@ import { TranslationJobService } from '@/lib/database'
 import { Download, Crown, AlertCircle, Eye, Calculator, PictureInPicture2, Star, StarOff, Zap } from 'lucide-react'
 import { useFavoriteLanguages } from '@/hooks/use-favorite-languages'
 import { analytics } from '@/lib/analytics'
+import { setTrafficActivity } from '@/lib/traffic/client'
 import { toast } from 'sonner'
 import {
   CREDIT_RATES,
@@ -75,6 +76,12 @@ export function TranslationInterface({ locale = 'en' }: TranslationInterfaceProp
   const originalTitleRef = useRef<string>('')
   const lastStreamStageRef = useRef<string>('initializing')
   const lastStreamProgressRef = useRef<number>(0)
+
+  // Live view on /admin: this visitor is translating right now, and into which language.
+  useEffect(() => {
+    setTrafficActivity(isTranslating ? 'translating' : null, isTranslating ? targetLanguage : null)
+    return () => setTrafficActivity(null)
+  }, [isTranslating, targetLanguage])
   const registerCreditsRefresh = useCallback((refreshFn: () => void) => {
     setRefreshCredits(() => refreshFn)
   }, [])
@@ -542,7 +549,8 @@ export function TranslationInterface({ locale = 'en' }: TranslationInterfaceProp
         sourceLanguage === 'auto' ? 'auto' : sourceLanguage,
         targetLanguage,
         Date.now() - (window.translationStartTime || Date.now()),
-        data.subtitleCount || subtitleCount || 0
+        data.subtitleCount || subtitleCount || 0,
+        data.paymentKind === 'free'
       )
 
       // Store translated content in sessionStorage for video player

@@ -15,6 +15,7 @@ import { VoucherManagement } from '@/components/admin/voucher-management'
 import { FeedbackManagement } from '@/components/admin/feedback-management'
 import { RecentTranslations } from '@/components/admin/recent-translations'
 import { RegistrationMonitoring } from '@/components/admin/registration-monitoring'
+import { TrafficDashboard } from '@/components/admin/traffic-dashboard'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { RefreshCw, Shield, AlertTriangle, Gift, UserCheck } from 'lucide-react'
@@ -28,7 +29,7 @@ export default function AdminDashboard() {
   const [revenueData, setRevenueData] = useState<RevenueData[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'overview' | 'security' | 'vouchers' | 'voucher-generator' | 'feedback' | 'recent-translations' | 'registration-monitoring'>('overview')
+  const [activeTab, setActiveTab] = useState<'traffic' | 'overview' | 'security' | 'vouchers' | 'voucher-generator' | 'feedback' | 'recent-translations' | 'registration-monitoring'>('traffic')
 
   // Check admin access
   useEffect(() => {
@@ -115,6 +116,16 @@ export default function AdminDashboard() {
           <div className="border-b border-gray-200 dark:border-border">
             <nav className="-mb-px flex space-x-8 overflow-x-auto">
               <button
+                onClick={() => setActiveTab('traffic')}
+                className={`py-2 px-1 border-b-2 font-medium text-sm whitespace-nowrap ${
+                  activeTab === 'traffic'
+                    ? 'border-primary text-primary'
+                    : 'border-transparent text-muted-foreground hover:text-foreground hover:border-border'
+                }`}
+              >
+                📈 Návštěvnost
+              </button>
+              <button
                 onClick={() => setActiveTab('overview')}
                 className={`py-2 px-1 border-b-2 font-medium text-sm whitespace-nowrap ${
                   activeTab === 'overview'
@@ -196,7 +207,7 @@ export default function AdminDashboard() {
           )}
 
           {/* Loading State */}
-          {isLoading && !stats && (
+          {activeTab === 'overview' && isLoading && !stats && (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {[...Array(6)].map((_, i) => (
                 <Card key={i}>
@@ -213,6 +224,8 @@ export default function AdminDashboard() {
           )}
 
           {/* Tab Content */}
+          {activeTab === 'traffic' && <TrafficDashboard />}
+
           {activeTab === 'overview' && (
             <>
               {/* Stats Cards */}

@@ -9,6 +9,7 @@ import { CookieBannerWrapper } from "@/components/cookie-banner-wrapper"
 import { GoogleAnalytics } from "@/components/analytics/google-analytics"
 import { LocaleAwareLayout } from "@/components/layout/locale-aware-layout"
 import { AttributionTracker } from "@/components/analytics/attribution-tracker"
+import { TrafficTracker } from "@/components/analytics/traffic-tracker"
 
 
 
@@ -147,6 +148,7 @@ export default function RootLayout({
 
         <Providers>
           <AttributionTracker />
+          <TrafficTracker />
           <LocaleAwareLayout>
             {children}
           </LocaleAwareLayout>

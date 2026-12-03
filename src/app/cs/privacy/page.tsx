@@ -143,6 +143,22 @@ export default function CzechPrivacyPage() {
           </CardContent>
         </Card>
 
+        {/* Own usage statistics */}
+        <Card className="mb-8">
+          <CardHeader>
+            <CardTitle>Vlastní statistiky návštěvnosti</CardTitle>
+          </CardHeader>
+          <CardContent className="prose prose-sm max-w-none dark:prose-invert">
+            <p>
+              Abychom věděli, jak se web používá, vedeme si vlastní statistiky bez cookies: zobrazené stránky, web, ze kterého
+              jste přišli, a co tu děláte (hledání titulků, použití nástroje, spuštění, dokončení a stažení překladu, registrace,
+              nákup kreditů), k tomu typ zařízení, jazyk prohlížeče a zemi. IP adresu neukládáme. Návštěvníka rozlišujeme jen
+              otiskem, který se každý den mění, takže vás nelze sledovat napříč dny. U přihlášených uživatelů je událost spojena
+              s účtem. Data mažeme po 13 měsících a vidí je jen správce webu.
+            </p>
+          </CardContent>
+        </Card>
+
         {/* Your Rights */}
         <Card className="mb-8">
           <CardHeader>

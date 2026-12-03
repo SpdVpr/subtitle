@@ -9,7 +9,8 @@
     "lint": "next lint",
     "seo:gsc": "node scripts/analyze-gsc.mjs",
     "test:catalog": "node --no-warnings --experimental-strip-types scripts/test-subtitle-catalog.mjs",
-    "test:seo-tools": "node --no-warnings --experimental-strip-types scripts/test-subtitle-tools.mjs"
+    "test:seo-tools": "node --no-warnings --experimental-strip-types scripts/test-subtitle-tools.mjs",
+    "test:traffic": "node --no-warnings --experimental-strip-types scripts/test-traffic.mjs"
   },
   "dependencies": {
     "@google-cloud/translate": "^9.2.0",
