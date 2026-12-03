@@ -1,5 +1,5 @@
 {
-  "deploymentTrigger": "security-auth-feedback-1",
+  "deploymentTrigger": "traffic-analytics-1",
   "sourceBranch": "main",
-  "triggeredAt": "2026-11-28T12:00:00+01:00"
+  "triggeredAt": "2026-12-03T14:00:00+01:00"
 }
