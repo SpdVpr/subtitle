@@ -20,7 +20,7 @@ export async function POST(request:NextRequest){
     if(!input || !isLocale(body.locale) || !device) return reply({},400)
     const user=await verifyUser(request)
     const {source,job,stars,reason,comment,result}=input
-    if(!user && !['search','missing','error'].includes(source))return reply({},401)
+    if(!user && !['search','missing','error','preview'].includes(source))return reply({},401)
     const ip=request.headers.get('x-vercel-forwarded-for') || request.headers.get('x-forwarded-for') || 'unknown'
     const visitor=visitorId(ip,request.headers.get('user-agent') || '',pragueDay(),process.env.ANALYTICS_SALT || process.env.FIREBASE_ADMIN_PRIVATE_KEY || '')
     const actor=user?.uid || visitor

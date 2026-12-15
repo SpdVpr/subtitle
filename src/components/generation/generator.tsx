@@ -7,7 +7,7 @@ import { useSite } from '@/i18n/client'
 import { languageName } from '@/i18n/site'
 import { authFetch } from '@/lib/auth-fetch'
 import { transcriptionRate, creditsPerMinute, generationPath, plan, timecode, toSrt, type Transcript } from '@/lib/generation'
-import { previewState, translatePreview, type Preview } from '@/lib/generation-preview'
+import { guestPreviewSession, previewState, translatePreview, type Preview } from '@/lib/generation-preview'
 import { SUPPORTED_LANGUAGES } from '@/types/subtitle'
 import { creditText, QualityChoice } from '@/components/translation/quality-choice'
 import { VariantPicker } from '@/components/translation/variant-picker'
@@ -56,6 +56,7 @@ export function Generator() {
   const [progress,setProgress] = useState(0)
   const [error,setError] = useState('')
   const [preview,setPreview] = useState<Preview>()
+  const [fullRequested,setFullRequested] = useState(false)
   const [parts,setParts] = useState<Transcript[]>([])
   const [drag,setDrag] = useState(false)
   const [spent,setSpent] = useState(0)
@@ -91,7 +92,8 @@ export function Generator() {
     audio: tr('Could not prepare this audio. Try MP4 with AAC audio.'),
     duration: tr('Choose a recording up to 24 hours long.'),
     credits: tr('Insufficient credits'),
-    preview: tr('One free preview per account every 24 hours.'),
+    preview: tr('You can preview one new recording every 24 hours.'),
+    versions: tr('You have tried both free translations for this preview. Choose a previous version or the original language.'),
     expired: tr('The preview has expired. Start a new preview.'),
     trial: tr('The free file is no longer available. Review the price before starting again.'),
     restart: tr('Please restart this file. You have not been charged.'),
@@ -148,6 +150,7 @@ export function Generator() {
   },[uid,signedIn,available,busy,refreshKey])
 
   function resetResult() {
+    setFullRequested(false)
     setFirstRun(undefined); videoKey.current=''
     setTranslated(undefined); setUncertain(false)
     setError(''); setParts([]); setPreview(undefined); setSpent(0); setRetry(false)
@@ -155,9 +158,11 @@ export function Generator() {
   const lastAccount = useRef(uid)
   useEffect(()=>{
     if (lastAccount.current !== uid) {
+      const signedInFromGuest=!lastAccount.current && !!uid
       lastAccount.current=uid
       setBalance(undefined)
       setHasFree(false)
+      if (signedInFromGuest) return
       active.current?.abort()
       resetResult()
     }
@@ -192,7 +197,8 @@ export function Generator() {
     } finally {setStage('')}
   }
   async function run(sample:boolean) {
-    if (!selected || !signedIn || !uid || !available || stage || active.current) return
+    if (!selected || !available || stage || active.current) return
+    if (!sample && (!signedIn || !uid)) return
     if (targetLanguage && !canTranslate) return
     const controller = new AbortController()
     const {signal} = controller
@@ -202,6 +208,8 @@ export function Generator() {
     setError('')
     const work=sample ? plan(selected.duration,true) : clips
     let minute=sample ? preview : undefined
+    const guest=sample && (!signedIn || !!minute?.guestSession)
+    if (sample) setFullRequested(false)
     const ready:Transcript[]=sample ? (minute?[minute]:[]) : [...parts]
     if (!sample) {setRetry(false);setFirstRun(free)}
     const mode=sample?'preview':free?'free':'paid'
@@ -211,7 +219,7 @@ export function Generator() {
     let part=ready.length
     const context=()=>({mode,step:phase,part,parts:work.length,sec:elapsed()})
     if (sample || ready.length<work.length) {
-      metrics.event(sample?'generation_preview':'generation_start',{mode,free:!sample && free,retry:retry || ready.length>0,
+      metrics.event(sample?'generation_preview':'generation_start',{mode,guest,free:!sample && free,retry:retry || ready.length>0,
         minutes,parts:work.length,...(targetLanguage ? {model,to:targetLanguage} : {})})
     }
     try {
@@ -235,10 +243,12 @@ export function Generator() {
         // Keep the first detected speech language across cuts and retries.
         // A later clip can start with music or a voice in another language.
         const language = ready.find(part=>part.language)?.language
+        const session=guest ? guestPreviewSession() : undefined
         const response = await authFetch(route,{
           method:'POST',body:bytes,signal,
           headers:{'Content-Type':'audio/webm','x-duration':String(selected.duration),
             'x-part':String(i),'x-mode':sample?'preview':free?'trial':'full','x-credits':String(free ? 0 : clip.cost),
+            ...(session?{'x-preview-session':session}:{}),
             ...(!sample && free && i>0 ? {'x-video':videoKey.current} : {}),
             ...(language ? {'x-audio-language':language} : {})},
         })
@@ -248,7 +258,8 @@ export function Generator() {
         if (!sample && free) videoKey.current=result.key
         ready.push({cues:result.cues,language:result.language})
         if (sample) {
-          minute={cues:result.cues,language:result.language,previewKey:result.previewKey}
+          minute={cues:result.cues,language:result.language,previewKey:result.previewKey,
+            guestSession:result.guest?session:undefined}
           setPreview(minute)
         }
         else {
@@ -273,14 +284,14 @@ export function Generator() {
           signal.throwIfAborted()
           setPreview(minute)
         }
-        metrics.event('generation_sample_done',{...context(),speech,detected:language,to:target,model,
+        metrics.event('generation_sample_done',{...context(),guest,speech,detected:language,to:target,model,
           translated:!!previewState(minute,choice).translated})
         return
       }
       if (parts.length<work.length) {
         metrics.event('generation_done',{...context(),speech,free,detected:language,to:target})
       }
-      if (!sample && speech && target && !stop.current) {
+      if (!sample && uid && speech && target && !stop.current) {
         if (language===target) return
         const original=ready.flatMap(part=>part.cues)
         phase='translating'
@@ -310,7 +321,7 @@ export function Generator() {
         } else if (!sample && code!=='credits' && ready.length<work.length) setRetry(true)
         if (code==='unconfirmed') setUncertain(true)
         if (sample && code==='expired') setPreview(undefined)
-        if (sample && phase==='translating' && !['busy','account','expired'].includes(code))
+        if (sample && phase==='translating' && !['busy','account','expired','versions'].includes(code))
           setError(tr('Preview translation failed. Retry for free or select the original language.'))
         else if (code==='offline') setAvailable(false)
         else setError(errors[code] || tr('Transcription interrupted. Try again to continue.'))
@@ -344,19 +355,24 @@ export function Generator() {
   const auth = '?redirect='+encodeURIComponent(localPath(generationPath(target)))
   const insufficient = balance !== undefined && balance < maximum
   const unavailable = !!targetLanguage && canTranslate===false
+  const requestFull=<Button variant={sampleState.ready?'default':'outline'} disabled={!!stage || (!!targetLanguage && !canTranslate)}
+    onClick={()=>{metrics.step('full_request',{sample:sampleState.ready});setFullRequested(true)}}>
+    {tr('Get subtitles for the full video')}
+  </Button>
   useEffect(()=>{
     if (loading || busy || complete || stage || available===undefined) return
     if (available===false) return metrics.gate('offline')
     if (!selected) return
     if (unavailable) return metrics.gate('translator_offline')
-    if (!signedIn) return metrics.gate(user?'verify':'signin')
+    if (!signedIn) return metrics.gate(fullRequested ? (user?'verify':'signin') : '')
     if (balanceFailed) return metrics.gate('balance')
     if (balance===undefined) return
     metrics.gate(insufficient?'credits':'quote',{mode:free?'free':'paid',credits:maximum})
-  },[metrics,selected,loading,busy,complete,stage,available,unavailable,signedIn,user,balanceFailed,balance,insufficient,maximum,free])
+  },[metrics,selected,loading,busy,complete,stage,available,unavailable,signedIn,user,balanceFailed,balance,insufficient,maximum,free,fullRequested])
   return <section className="gen-card" aria-label={tr('Generate subtitles')} id="generator">
     {!selected && available && !loading && (free || !user) && <p className="mb-4 text-center font-semibold">
-      {tr('One free file per new account. Translate your subtitles or generate them from a video, including translation.')}
+      {user ? tr('One free file per new account. Translate your subtitles or generate them from a video, including translation.') :
+        tr('Try the first minute with translation for free. No account needed.')}
     </p>}
     <input type="file" ref={picker} hidden accept="video/*,audio/*,.mkv,.webm,.m4a,.mp4,.mov,.flac,.wav,.mp3"
       onChange={event=>{const file = event.target.files?.[0]; if (file) void select(file); event.target.value=''}}/>
@@ -437,42 +453,25 @@ export function Generator() {
           else {stop.current=true;setStopping(true)}
         }}>{stage==='encoding'?tr('Cancel'):tr('Stop after this part')}</Button>}
       </div> : available && !loading && !complete && <>
-        {!signedIn ? <div className="gen-auth">
-          <div className="gen-auth-copy">
-            <h3>{user ? tr('Verify your email to continue.') : tr('Sign in or create an account to continue.')}</h3>
-            <p>{tr('Return to this tab to keep your file selected.')}</p>
-          </div>
-          <div className="gen-auth-actions">
-            <Button asChild>
-              <a href={localPath((user ? '/verify-email' : '/login')+auth)} target="_blank" rel="noopener"
-                onClick={()=>metrics.step(user?'verify_click':'login')}>
-                {user ? tr('Verify Email') : tr('Sign In')}
-              </a>
-            </Button>
-            {!user && <Button asChild variant="outline">
-              <a target="_blank" rel="noopener" href={localPath('/register'+auth)} onClick={()=>metrics.step('register')}>{tr('Sign Up')}</a>
-            </Button>}
-          </div>
-        </div> : <>
           <p>
             {tr('Starting a preview or transcription sends audio to DeepInfra. Use recordings you have permission to process.')}
             {targetLanguage && ' '+tr('For a translation, the transcript also goes to the translation service.')}
           </p>
           <div className="flex flex-wrap gap-3 mt-4">
-            {!parts.length && !sampleState.ready && <Button variant="outline" disabled={!!stage || (!!targetLanguage && !canTranslate)} onClick={()=>void run(true)}>
+            {!parts.length && !sampleState.ready && <Button variant={signedIn?'outline':'default'} disabled={!!stage || (!!targetLanguage && !canTranslate)} onClick={()=>void run(true)}>
               {tr('Free 1-minute preview')}{target && ' · '+languageName(target,uiLocale)}
             </Button>}
-            {insufficient && !unavailable && <Button asChild><a href={localPath('/buy-credits')} target="_blank" rel="noopener"
+            {!signedIn && !fullRequested && !sampleState.ready && requestFull}
+            {signedIn && insufficient && !unavailable && <Button asChild><a href={localPath('/buy-credits')} target="_blank" rel="noopener"
               onClick={()=>metrics.event('generation_store')}>{tr('Buy Credits')}</a></Button>}
-            {balanceFailed && <Button variant="outline" onClick={()=>setRefreshKey(n=>n+1)}>{tr('Retry')}</Button>}
-            {(!insufficient || retry) && <Button disabled={!!stage || balance===undefined || (!!targetLanguage && !canTranslate)} onClick={()=>void run(false)}>
+            {signedIn && balanceFailed && <Button variant="outline" onClick={()=>setRefreshKey(n=>n+1)}>{tr('Retry')}</Button>}
+            {signedIn && (!insufficient || retry) && <Button disabled={!!stage || balance===undefined || (!!targetLanguage && !canTranslate)} onClick={()=>void run(false)}>
               {parts.length || retry ? tr('Continue') : targetLanguage ? tr('Transcribe and translate') : tr('Generate subtitles')}{targetLanguage && ' · '+modelName} · {free ? credits(0) : tr('Up to %1',credits(maximum))}
             </Button>}
           </div>
-          {insufficient && !unavailable && <p className="mt-2">{tr('Insufficient credits')} · {tr('Return to this tab to keep your file selected.')}</p>}
-          {balanceFailed && <p role="alert">{tr('Could not load your credit balance.')}</p>}
-          <p className="mt-3">{free ? tr('Keep this tab open. Your free SRT will be ready when all parts finish.') : tr('Keep this tab open. Each completed part with speech is charged separately. You can download partial results.')}</p>
-        </>}
+          {signedIn && insufficient && !unavailable && <p className="mt-2">{tr('Insufficient credits')} · {tr('Return to this tab to keep your file selected.')}</p>}
+          {signedIn && balanceFailed && <p role="alert">{tr('Could not load your credit balance.')}</p>}
+          {signedIn && <p className="mt-3">{free ? tr('Keep this tab open. Your free SRT will be ready when all parts finish.') : tr('Keep this tab open. Each completed part with speech is charged separately. You can download partial results.')}</p>}
       </>}
       {!stage && (sampleState.ready || parts.length>0) && <div className="mt-4 border-t pt-4 space-y-3">
         <h2 className="flex items-center gap-2"><CheckCircle2 size={19}/>
@@ -502,6 +501,25 @@ export function Generator() {
             job={translated?.jobId} target={displayed?.target || (complete?detected:preview?.language)} model={displayed?.model}/>}
         </> : <p>{free && parts.length>0 && !complete ? tr('Keep this tab open. Your free SRT will be ready when all parts finish.') : tr('No speech detected.')}</p>}
       </div>}
+      {!signedIn && available && !loading && !stage && !fullRequested && sampleState.ready &&
+        <div className="mt-4">{requestFull}</div>}
+        {!signedIn && !loading && available && !stage && fullRequested && <div className="gen-auth">
+          <div className="gen-auth-copy">
+            <h3>{user ? tr('Verify your email to continue.') : tr('Sign in or create an account for the full video.')}</h3>
+            <p>{tr('Return to this tab to keep your file selected.')}</p>
+          </div>
+          <div className="gen-auth-actions">
+            <Button asChild>
+              <a href={localPath((user ? '/verify-email' : '/login')+auth)} target="_blank" rel="noopener"
+                onClick={()=>metrics.step(user?'verify_click':'login')}>
+                {user ? tr('Verify Email') : tr('Sign In')}
+              </a>
+            </Button>
+            {!user && <Button asChild variant="outline">
+              <a target="_blank" rel="noopener" href={localPath('/register'+auth)} onClick={()=>metrics.step('register')}>{tr('Sign Up')}</a>
+            </Button>}
+          </div>
+        </div>}
     </>}
     {error && <p className="mt-3 text-destructive" role="alert">{error}</p>}
     {error && !cues.length && !busy && <ResultRating source="error"/>}

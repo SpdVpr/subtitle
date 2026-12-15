@@ -189,10 +189,10 @@ function flowProps(raw: unknown) {
 // A selection ID is random and discarded on removal. No names, titles or error messages.
 const videoFields: Record<string, readonly string[]> = {
   from: ['search','results','catalog','catalog-results','season-results','anime','anime-results'],
-  step: ['reading','signin','register','login','verify','verify_click','account_ready','balance','credits',
+  step: ['reading','signin','register','login','verify','verify_click','full_request','account_ready','balance','credits',
     'quote','language','quality','encoding','transcribing','translating','download','remove','offline','translator_offline'],
   reason: ['track','format','codec','duration','audio','credits','account','offline','provider','preview',
-    'limit','translation','unconfirmed','trial','restart','busy','storage','network','balance','translator_offline','expired'],
+    'limit','translation','unconfirmed','trial','restart','busy','storage','network','balance','translator_offline','expired','versions'],
   format: ['mkv','mp4','webm','mov','avi','m4a','mp3','wav','ogg','flac','aac','other'],
   codec: ['aac','ac3','eac3','mp3','opus','vorbis','flac','pcm','other'],
   model: ['standard','premium'], mode: ['preview','free','paid'],
@@ -205,7 +205,7 @@ function videoProps(raw:unknown) {
       if ((k==='to'||k==='detected') && /^[a-z]{2,3}(-[a-zA-Z]{2,4})?$/.test(v)) continue
       if (Object.hasOwn(videoFields,k) && videoFields[k].includes(v)) continue
     }
-    if (typeof v==='boolean' && ['complete','translated','automatic','free','speech','retry','sample'].includes(k)) continue
+    if (typeof v==='boolean' && ['complete','translated','automatic','free','speech','retry','sample','guest'].includes(k)) continue
     if (typeof v==='number' && ['minutes','sec','part','parts','credits','stars','order'].includes(k) && v>=0 && v<=86400) continue
     delete props[k]
   }

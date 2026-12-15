@@ -109,6 +109,7 @@ export function generationReport(events:EventRow[],now=Date.now(),billing?:Retur
         last='ready'
       } else if(action==='step'){
         const step=String(p.step)
+        if(step==='full_request' && flags.has('guestDone')) flags.add('guestRequested')
         if(blockers.includes(step)) gate=step
         if(step==='register'||step==='login'||step==='verify_click'||step==='language'||step==='quality' ||
           blockers.includes(step)) flags.add(step)
@@ -123,13 +124,16 @@ export function generationReport(events:EventRow[],now=Date.now(),billing?:Retur
         last='store'
       } else if(action==='preview'){
         flags.add('preview')
+        if(p.guest) flags.add('guestPreview')
         last='preview'
       } else if(action==='sample_done'){
         if(flags.has('preview')) flags.add('previewDone')
+        if(p.guest && p.speech) flags.add('guestDone')
         if(p.translated) flags.add('translatedPreview')
         last=p.speech?'afterPreview':'silentPreview'
       } else if(action==='start' && flags.has('ready')){
         if(flags.has('previewDone')) flags.add('previewToFull')
+        if(flags.has('guestDone')) flags.add('guestToFull')
         if(flags.has('credits')) flags.add('afterCredits')
         if(flags.has('started')||p.retry) flags.add('retry')
         else {

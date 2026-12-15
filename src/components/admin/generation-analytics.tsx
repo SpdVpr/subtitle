@@ -26,6 +26,7 @@ const reasons:Record<string,string>={
   trial:'Nárok zdarma vyčerpán',restart:'Nutný nový začátek',busy:'Služba je vytížená',
   storage:'Úložiště prohlížeče',network:'Spojení se serverem',
   expired:'Platnost ukázky vypršela',
+  versions:'Vyčerpané překlady ukázky',
 }
 function problem(key:string){
   const [phase,reason]=key.split('-')
@@ -84,6 +85,9 @@ export function GenerationAnalytics({report:g}:{report:GenerationReport}) {
         ['Spustili minutovou ukázku',f('preview')],['Dokončili ukázku',f('previewDone')],
         ['Získali ukázku s překladem',f('translatedPreview')],['Stáhli ukázku',f('sampleDownload')],
         ['Po ukázce spustili celý přepis',fmt(f('previewToFull'))+' · '+pct(f('previewToFull'),f('previewDone'))],
+        ['Bez přihlášení spustili ukázku',f('guestPreview')],['Bez přihlášení získali titulky',f('guestDone')],
+        ['Po ukázce bez přihlášení požádali o celé video',f('guestRequested')],
+        ['Po ukázce bez přihlášení spustili celý přepis',fmt(f('guestToFull'))+' · '+pct(f('guestToFull'),f('guestDone'))],
         ['Spuštění celého přepisu včetně opakování',a('start')],['Výběry s opakováním',f('retry')],
         ['Stáhli část přepisu',f('partialDownload')],['Stáhli celý originál',f('originalDownload')],['Stáhli překlad',f('translatedDownload')],
       ]}/>

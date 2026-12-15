@@ -25,7 +25,8 @@ export function GenerationPage({locale}:{locale:string}) {
   ]
   const faq = [
     [tr('First file free · Subtitles or video'),tr('One free file per new account. Translate your subtitles or generate them from a video, including translation.')+' '+tr('The one-minute preview does not use your free file.')],
-    [tr('How much does it cost?'),transcriptionExamples(uiLocale,tr)+' '+tr('One free preview per account every 24 hours.')],
+    [tr('How much does it cost?'),tr('Try the first minute with translation for free. No account needed.')+' '+tr('You can preview one new recording every 24 hours.')+' '+transcriptionExamples(uiLocale,tr)],
+    [tr('Free 1-minute preview'),tr('To limit repeat previews, we use a temporary browser key and a protected network identifier for 24 hours. You can try two translations of the same preview without signing in.')],
     [tr('Transcribe and translate'),tr('Translation costs %1 credits in Standard or %2 in Premium per started block of %3 subtitles.',
       CREDIT_RATES.standard.toLocaleString(uiLocale),CREDIT_RATES.premium.toLocaleString(uiLocale),SUBTITLES_PER_CREDIT_BATCH)
       +' '+tr('The limit assumes %1 subtitles per minute. We charge for the actual number of subtitles and ask before going over the limit.',AUTOMATIC_CUES_PER_MINUTE)],

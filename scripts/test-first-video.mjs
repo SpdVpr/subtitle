@@ -129,6 +129,7 @@ modules['@/lib/generation-server']={
   recognize:async (bytes,clip)=>({language:'en',cues:[{start:clip.start+.1,end:clip.start+.8,text:'Speech'}]}),
   runPart:()=>{throw Error('must never fall back to paid processing')},
 }
+modules['@/lib/guest-preview-server']={previewGuest:()=>null}
 const endpoint=load('app/api/generate-subtitles/route')
 const submit=(i,key='',duration=305,credits=0)=>endpoint.POST(new Request('https://example.test/api/generate-subtitles',{
   method:'POST',headers:{'content-type':'audio/webm','content-length':'1','x-mode':'trial',

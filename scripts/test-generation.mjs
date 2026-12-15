@@ -109,6 +109,8 @@ for (const [codecs,canLoad,expected] of [
   source.close()
 }
 const server=compile('lib/generation-server',{'server-only':{},'@/lib/generation':generation,'@/lib/firebase-admin':{getAdminDb:()=>db}})
+process.env.ANALYTICS_SALT='local test key'
+const guests=compile('lib/guest-preview-server',{'server-only':{},'@/lib/generation-server':server,'@/lib/firebase-admin':{getAdminDb:()=>db}})
 const {runPart}=server
 records.set('users/one',{creditsBalance:7.5})
 records.set('users/two',{creditsBalance:0})
@@ -145,6 +147,7 @@ let translations=0
 let fail=false
 let latch
 const previewEndpoint=compile('app/api/generate-subtitles/preview/route',{
+  '@/lib/guest-preview-server':guests,
   '@/lib/generation':generation,'@/lib/generation-server':server,
   '@/lib/user-auth-server':{verifyUser:async r=>r.user},
   '@/lib/firebase-admin':{getAdminDb:()=>db},
@@ -158,7 +161,7 @@ const previewEndpoint=compile('app/api/generate-subtitles/preview/route',{
     constructor(model){this.model=model}
     async translateSubtitles(entries,target,source,title,progress,series) {
       translations++
-      assert.equal(series.notes,'context')
+      if (series) assert.equal(series.notes,'context')
       assert.equal(source,'en')
       assert.equal(entries[0].text,'A train.')
       if(fail) throw Error('provider')
@@ -217,6 +220,7 @@ await assert.rejects(requestPreview(standard),/expired/)
 console.log('Translated previews passed: verified audio only, timing, Standard, Premium, variants, retries and no charge.')
 await assert.rejects(server.inspectAudio(new ArrayBuffer(16),a))
 const endpoint = compile('app/api/generate-subtitles/route',{
+  '@/lib/guest-preview-server':guests,
   '@/lib/generation':generation,'@/lib/generation-server':server,
   '@/lib/first-video-server':{firstVideoPart:never},
   '@/lib/user-auth-server':{verifyUser:async r=>r.user},
@@ -225,7 +229,7 @@ const input = {headers:new Headers({'content-type':'audio/webm','content-length'
 delete process.env.DEEPINFRA_API_KEY
 assert.equal((await endpoint.POST(input)).status,503)
 process.env.DEEPINFRA_API_KEY='local-test'
-assert.equal((await endpoint.POST({})).status,401)
+assert.equal((await endpoint.POST({headers:new Headers()})).status,401)
 assert.equal((await endpoint.POST(input)).status,400)
 globalThis.fetch=async (url,{body})=>{
   assert.equal(url,'https://api.deepinfra.com/v1/openai/audio/transcriptions')
@@ -261,3 +265,99 @@ records.set('users/one',{creditsBalance:7.5})
 assert.equal((await runPart('one','quiet',a,()=>({cues:[],language:''}))).charged,0)
 assert.equal(balance(),7.5)
 console.log('Generation checks passed: timing, preview, protocol, billing, retry and isolation.')
+
+// Guest preview runs through the actual API validation and quota transactions.
+// Only the audio decoder, provider and Firestore transport are simulated.
+const firstToken='1'.repeat(48)
+const address='192.0.2.1'
+function browser(token=firstToken,ip=address,ua='example'){
+  return new Headers({'x-preview-session':token,'x-vercel-forwarded-for':ip,'user-agent':ua,
+    'sec-fetch-site':'same-origin','content-type':'audio/webm','content-length':'10','x-part':'0',
+    'x-duration':'2616','x-credits':'0','x-mode':'preview'})
+}
+const {guestPreviewSession}=compile('lib/generation-preview',{})
+const storage=new Map()
+globalThis.localStorage={getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)}
+const browserKey=guestPreviewSession()
+assert.equal(compile('lib/generation-preview',{}).guestPreviewSession(),browserKey)
+assert.match(browserKey,/^[a-f0-9]{48}$/)
+const guest=guests.previewGuest(browser())
+assert.ok(!guest.uid.includes(firstToken))
+assert.equal(guests.previewGuest(browser('invalid')),null)
+assert.equal(guests.previewGuest(browser(firstToken,'invalid')),null)
+assert.equal(guests.previewGuest(browser(firstToken,'2001:db8::1')).network,
+  guests.previewGuest(browser(firstToken,'2001:db8::abcd')).network)
+const offsite=browser()
+offsite.set('sec-fetch-site','cross-site')
+assert.equal(guests.previewGuest(offsite),null)
+let calls=0
+let digest='d'.repeat(64)
+const guestRoute=compile('app/api/generate-subtitles/route',{
+  '@/lib/generation':generation,'@/lib/guest-preview-server':guests,
+  '@/lib/generation-server':{...server,inspectAudio:async (bytes,clip)=>{
+    assert.equal(clip.start,0)
+    assert.equal(clip.until,60)
+    return digest
+  },recognize:async()=>{calls++;return transcript}},
+  '@/lib/first-video-server':{firstVideoPart:never},'@/lib/user-auth-server':{verifyUser:async()=>null},
+})
+const submitGuest=async(extra={},headers=browser())=>{
+  for(const [k,v] of Object.entries(extra))headers.set(k,v)
+  return guestRoute.POST({headers,arrayBuffer:async()=>new ArrayBuffer(10)})
+}
+for(const mode of ['full','trial']) assert.equal((await submitGuest({'x-mode':mode})).status,401)
+assert.equal((await submitGuest({'x-part':'1'})).status,400)
+assert.equal((await submitGuest({'x-credits':'1'})).status,400)
+assert.equal(calls,0)
+const guestBefore=[...records.keys()].filter(k=>!k.startsWith('transcription_cache/'))
+const guestResult=await (await submitGuest()).json()
+assert.equal(guestResult.guest,true)
+assert.equal(guestResult.charged,0)
+assert.equal(guestResult.previewKey,digest)
+assert.equal((await (await submitGuest()).json()).recovered,true)
+assert.equal(calls,1)
+digest='e'.repeat(64)
+assert.equal((await submitGuest()).status,429)
+assert.equal((await submitGuest({},browser('2'.repeat(48)))).status,429)
+assert.equal((await submitGuest({},browser(firstToken,'192.0.2.2'))).status,429)
+assert.equal(calls,1)
+const guestTranslate=(choice,headers=browser())=>previewEndpoint.POST({headers,
+  json:async()=>({...choice,previewKey:guestResult.previewKey,cues:[{text:'never translate this'}]})})
+assert.equal((await guestTranslate(standard,browser('2'.repeat(48)))).status,410)
+const guestClient={...guestResult,guestSession:firstToken}
+const choice1=await translatePreview(guestClient,standard,'Test',signal,async(path,init)=>{
+  const token=init.headers['x-preview-session']
+  assert.equal(token,firstToken)
+  return guestTranslate(JSON.parse(init.body),browser(token))
+})
+assert.match(choice1.translation.text,/Vlak/)
+assert.equal(choice1.translation.charged,0)
+fail=true
+assert.equal((await guestTranslate(premium)).status,502)
+fail=false
+latch=new Promise(resolve=>{release=resolve})
+const premiumGuest=guestTranslate(premium)
+await new Promise(r=>setImmediate(r))
+assert.equal((await guestTranslate({...standard,target:'es'})).status,429)
+release()
+assert.equal((await premiumGuest).status,200)
+assert.equal((await guestTranslate({...standard,target:'es'})).status,429)
+assert.equal((await guestTranslate(standard)).status,200)
+assert.deepEqual([...records.keys()].filter(k=>!k.startsWith('transcription_cache/')),guestBefore)
+const alt=guests.previewGuest(browser('3'.repeat(48),address,'second'))
+await assert.rejects(guests.runGuestPreview(alt,digest,async()=>{throw Error('offline')}),/offline/)
+const delayed=new Promise(resolve=>{release=resolve})
+const activeGuest=guests.runGuestPreview(alt,digest,()=>delayed)
+await new Promise(r=>setImmediate(r))
+await assert.rejects(guests.runGuestPreview(alt,digest,never),/busy/)
+release(transcript)
+await activeGuest
+await guests.runGuestPreview(guests.previewGuest(browser('4'.repeat(48),address,'third')),digest,()=>transcript)
+await assert.rejects(guests.runGuestPreview(guests.previewGuest(browser('5'.repeat(48),address,'fourth')),digest,never),/preview/)
+const clock=Date.now
+try{
+  const tomorrow=clock()+86400001
+  Date.now=()=>tomorrow
+  assert.equal((await submitGuest()).status,200)
+}finally{Date.now=clock}
+console.log('Guest preview passed: no account, verified duration, isolation, server limits, retries, translation and full-file gates.')

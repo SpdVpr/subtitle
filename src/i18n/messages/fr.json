@@ -1,4 +1,10 @@
 {
+  "Try the first minute with translation for free. No account needed.": "Essayez gratuitement la première minute avec traduction, sans inscription.",
+  "Get subtitles for the full video": "Sous-titrer toute la vidéo",
+  "Sign in or create an account for the full video.": "Connectez-vous ou créez un compte pour sous-titrer toute la vidéo.",
+  "You can preview one new recording every 24 hours.": "Vous pouvez essayer un nouvel enregistrement toutes les 24 heures.",
+  "You have tried both free translations for this preview. Choose a previous version or the original language.": "Vous avez utilisé les deux traductions gratuites de cet aperçu. Choisissez une version précédente ou la langue originale.",
+  "To limit repeat previews, we use a temporary browser key and a protected network identifier for 24 hours. You can try two translations of the same preview without signing in.": "Pour limiter les aperçus répétés, nous utilisons une clé temporaire du navigateur et un identifiant réseau protégé pendant 24 heures. Vous pouvez essayer deux traductions du même aperçu sans vous connecter.",
   "\"I am very happy to see you\"": "\"Je suis très heureux de vous voir\"",
   "\"I'm absolutely thrilled to see you!\"": "\"Je suis absolument ravie de vous voir !\"",
   "%1 completed, %2 failed": "%1 terminé, %2 échoué",
