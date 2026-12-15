@@ -126,6 +126,7 @@ export function generationReport(events:EventRow[],now=Date.now(),billing?:Retur
         last='preview'
       } else if(action==='sample_done'){
         if(flags.has('preview')) flags.add('previewDone')
+        if(p.translated) flags.add('translatedPreview')
         last=p.speech?'afterPreview':'silentPreview'
       } else if(action==='start' && flags.has('ready')){
         if(flags.has('previewDone')) flags.add('previewToFull')

@@ -128,9 +128,93 @@ assert.equal(balance(),0)
 assert.deepEqual(await runPart('one','a',a,never),{charged:0,...transcript,recovered:true})
 await assert.rejects(runPart('two','a',a,never),/credits/)
 const preview=plan(60,true)[0]
-assert.equal((await runPart('one','p',preview,()=>transcript)).charged,0)
+const previewKey='a'.repeat(64)
+assert.equal((await runPart('one',previewKey,preview,()=>transcript)).charged,0)
 await assert.rejects(runPart('one','q',preview,never),/preview/)
 assert.equal([...records.keys()].filter(k=>k.startsWith('credit_transactions/')).length,1)
+// A repeat of the same preview uses the existing transcript, even if it
+// predates the preview translation endpoint. Never accept arbitrary SRT.
+const accountBefore=structuredClone(records.get('users/one'))
+const legacy=await runPart('one',previewKey,preview,never)
+assert.equal(legacy.recovered,true)
+const {previewState,translatePreview}=compile('lib/generation-preview',{})
+const sample={...legacy,previewKey}
+const standard={model:'standard',variant:'',target:'cs'}
+const premium={...standard,model:'premium'}
+let translations=0
+let fail=false
+let latch
+const previewEndpoint=compile('app/api/generate-subtitles/preview/route',{
+  '@/lib/generation':generation,'@/lib/generation-server':server,
+  '@/lib/user-auth-server':{verifyUser:async r=>r.user},
+  '@/lib/firebase-admin':{getAdminDb:()=>db},
+  '@/lib/translation-variants':compile('lib/translation-variants',{}),
+  '@/lib/llm':{isLlmConfigured:()=>true},
+  '@/lib/ai-usage-server':{measureTranslation:()=>({})},
+  '@/types/subtitle':compile('types/subtitle',{}),
+  '@/lib/rate-limiter':{default:{isRateLimited:()=>false},RATE_LIMITS:{TRANSLATION:{}}},
+  '@/lib/series-store':{openSeries:async()=>({notes:'context',save:never})},
+  '@/lib/premium-translation-service':{PremiumTranslationService:class {
+    constructor(model){this.model=model}
+    async translateSubtitles(entries,target,source,title,progress,series) {
+      translations++
+      assert.equal(series.notes,'context')
+      assert.equal(source,'en')
+      assert.equal(entries[0].text,'A train.')
+      if(fail) throw Error('provider')
+      if(latch) await latch
+      return entries.map(e=>({...e,text:target==='cs'?(this.model==='premium'?'Ten vlak.':'Vlak.'):'Un tren.'}))
+    }
+  }},
+})
+const postPreview=(body,user={uid:'one',emailVerified:true})=>previewEndpoint.POST({
+  user,headers:new Headers(),json:async()=>body,
+})
+const sendPreview=(path,init)=>{
+  assert.equal(path,'/api/generate-subtitles/preview')
+  const body=JSON.parse(init.body)
+  assert.equal(body.cues,undefined)
+  return postPreview(body)
+}
+const signal=new AbortController().signal
+const requestPreview=(choice)=>translatePreview(sample,choice,'Test',signal,sendPreview)
+const payload={previewKey,...standard,text:'untrusted'}
+assert.equal((await postPreview(payload,null)).status,401)
+assert.equal((await postPreview(payload,{uid:'one',emailVerified:false})).status,403)
+assert.equal((await postPreview(payload,{uid:'two',emailVerified:true})).status,410)
+assert.equal((await postPreview({...payload,previewKey:'b'.repeat(64)})).status,410)
+assert.equal((await postPreview({...payload,target:'bogus'})).status,400)
+assert.equal((await postPreview({...payload,variant:'en-GB'})).status,400)
+assert.equal((await postPreview({...payload,model:'bogus'})).status,400)
+assert.equal(previewState(sample,standard).ready,false)
+for(const target of ['en','']) assert.equal(await requestPreview({...standard,target}),sample)
+assert.equal(await translatePreview({cues:[]},standard,'',signal,never).then(x=>x.cues.length),0)
+assert.equal(translations,0)
+const translatedSample=await requestPreview(standard)
+assert.equal(translatedSample.translation.text,toSrt([{...spoken[0],text:'Vlak.'}]))
+assert.equal(translatedSample.translation.charged,0)
+assert.equal(previewState(translatedSample,standard).ready,true)
+assert.equal(previewState(translatedSample,premium).ready,false)
+assert.equal(previewState(translatedSample,{...standard,target:'en'}).translated,undefined)
+assert.deepEqual(await requestPreview(standard),translatedSample)
+assert.equal(translations,1)
+fail=true
+await assert.rejects(requestPreview(premium),/translation/)
+fail=false
+latch=new Promise(resolve=>{release=resolve})
+const concurrent=requestPreview(premium)
+await new Promise(r=>setImmediate(r))
+await assert.rejects(requestPreview(premium),/busy/)
+release()
+assert.match((await concurrent).translation.text,/Ten vlak/)
+assert.equal(translations,3)
+assert.equal((await requestPreview({...standard,target:'es',variant:'es-419'})).translation.variant,'es-419')
+assert.deepEqual(records.get('users/one'),accountBefore)
+assert.equal([...records.keys()].filter(k=>k.startsWith('credit_transactions/')).length,1)
+const receipt=records.get('transcription_cache/'+server.partReceiptId('one',previewKey,0,0))
+receipt.expires={toMillis:()=>0}
+await assert.rejects(requestPreview(standard),/expired/)
+console.log('Translated previews passed: verified audio only, timing, Standard, Premium, variants, retries and no charge.')
 await assert.rejects(server.inspectAudio(new ArrayBuffer(16),a))
 const endpoint = compile('app/api/generate-subtitles/route',{
   '@/lib/generation':generation,'@/lib/generation-server':server,

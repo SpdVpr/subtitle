@@ -62,6 +62,10 @@ export async function recognize(bytes:ArrayBuffer, clip:Clip, language=''):Promi
   return { cues, language:language || (cues.length ? detected : '') }
 }
 
+export function partReceiptId(uid:string,digest:string,start:number,minutes:number) {
+  return createHash('sha256').update(JSON.stringify([uid,digest,start,minutes])).digest('hex')
+}
+
 // One in-flight part per account. A crashed worker loses its lease without
 // touching credits. The receipt and successful debit commit together.
 export async function runPart(uid:string, digest:string, clip:Clip, transcribe:()=>Promise<Transcript>) {
@@ -70,7 +74,7 @@ export async function runPart(uid:string, digest:string, clip:Clip, transcribe:(
   const lock = db.collection('transcription_cache').doc('lock-' + uid)
   // Receipt identity must survive a price change.
   const minutes=clip.cost/creditsPerMinute
-  const id = createHash('sha256').update(JSON.stringify([uid,digest,clip.start,minutes])).digest('hex')
+  const id = partReceiptId(uid,digest,clip.start,minutes)
   const receipt = db.collection('transcription_cache').doc(id)
   const lease = randomUUID()
   const expires = new Date(Date.now()+day)

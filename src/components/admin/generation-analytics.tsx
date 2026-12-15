@@ -25,6 +25,7 @@ const reasons:Record<string,string>={
   limit:'Překročení schválené ceny',translation:'Chyba překladu',unconfirmed:'Nepotvrzený výsledek',
   trial:'Nárok zdarma vyčerpán',restart:'Nutný nový začátek',busy:'Služba je vytížená',
   storage:'Úložiště prohlížeče',network:'Spojení se serverem',
+  expired:'Platnost ukázky vypršela',
 }
 function problem(key:string){
   const [phase,reason]=key.split('-')
@@ -80,7 +81,8 @@ export function GenerationAnalytics({report:g}:{report:GenerationReport}) {
         <p className="mt-3 text-xs text-muted-foreground">Počítáme výběry souboru od začátku podrobného měření. Podíl je z předchozího kroku pro tentýž výběr během dne. Opakování přepisu nezvyšuje počet souborů.</p>
       </section>
       <List title="Ukázky a pokračování" items={[
-        ['Spustili minutovou ukázku',f('preview')],['Dokončili ukázku',f('previewDone')],['Stáhli ukázku',f('sampleDownload')],
+        ['Spustili minutovou ukázku',f('preview')],['Dokončili ukázku',f('previewDone')],
+        ['Získali ukázku s překladem',f('translatedPreview')],['Stáhli ukázku',f('sampleDownload')],
         ['Po ukázce spustili celý přepis',fmt(f('previewToFull'))+' · '+pct(f('previewToFull'),f('previewDone'))],
         ['Spuštění celého přepisu včetně opakování',a('start')],['Výběry s opakováním',f('retry')],
         ['Stáhli část přepisu',f('partialDownload')],['Stáhli celý originál',f('originalDownload')],['Stáhli překlad',f('translatedDownload')],

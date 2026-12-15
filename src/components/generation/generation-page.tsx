@@ -20,7 +20,7 @@ export function GenerationPage({locale}:{locale:string}) {
   const {tr,localPath,uiLocale} = serverSite(locale)
   const steps = [
     {icon:FileVideo,title:tr('Choose your file'),text:tr('Choose a video from your device. If it has several audio tracks, select the one you want to use.')},
-    {icon:AudioLines,title:tr('Subtitle language'),text:tr('Keep the original language or choose a translation. The free preview covers the first minute of transcription.')},
+    {icon:AudioLines,title:tr('Subtitle language'),text:tr('Choose the original language or a translation. The free one-minute preview uses your selected language and quality.')},
     {icon:Captions,title:tr('Save your subtitles'),text:tr('Download your translated SRT and the original transcript separately. Both use the same timing.')},
   ]
   const faq = [

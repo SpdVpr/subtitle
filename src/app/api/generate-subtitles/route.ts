@@ -47,7 +47,8 @@ export async function POST(request:NextRequest) {
       }
       return json(result)
     }
-    return json(await runPart(user.uid,digest,clip,transcribe))
+    const result=await runPart(user.uid,digest,clip,transcribe)
+    return json(preview ? {...result,previewKey:digest} : result)
   } catch(error) {
     const message = error instanceof Error ? error.message : ''
     const codes:Record<string,number> = { offline:503,busy:429,preview:429,credits:402,account:403,trial:409,restart:409 }

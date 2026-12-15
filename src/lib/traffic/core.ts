@@ -192,7 +192,7 @@ const videoFields: Record<string, readonly string[]> = {
   step: ['reading','signin','register','login','verify','verify_click','account_ready','balance','credits',
     'quote','language','quality','encoding','transcribing','translating','download','remove','offline','translator_offline'],
   reason: ['track','format','codec','duration','audio','credits','account','offline','provider','preview',
-    'limit','translation','unconfirmed','trial','restart','busy','storage','network','balance','translator_offline'],
+    'limit','translation','unconfirmed','trial','restart','busy','storage','network','balance','translator_offline','expired'],
   format: ['mkv','mp4','webm','mov','avi','m4a','mp3','wav','ogg','flac','aac','other'],
   codec: ['aac','ac3','eac3','mp3','opus','vorbis','flac','pcm','other'],
   model: ['standard','premium'], mode: ['preview','free','paid'],

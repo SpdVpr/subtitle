@@ -1332,6 +1332,8 @@
   "Verify Email",
   "I have permission to process this recording and agree to send its audio to DeepInfra for transcription.",
   "Free 1-minute preview",
+  "The preview has expired. Start a new preview.",
+  "Preview translation failed. Retry for free or select the original language.",
   "Keep this tab open. Each completed part with speech is charged separately. You can download partial results.",
   "%1 of %2 parts · %3 credits used",
   "No speech detected.",
