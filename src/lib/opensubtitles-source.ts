@@ -1,0 +1,189 @@
+/** A provider page, never a temporary file URL. Old search responses can contain literal "null". */
+export function sourcePage(attributes: { download_url?: unknown; url?: unknown; slug?: unknown }): string | null {
+  for (const raw of [attributes.download_url, attributes.url]) {
+    if (typeof raw !== 'string') continue
+    try {
+      const url = new URL(raw)
+      if (url.protocol !== 'https:' || !/^(www\.)?opensubtitles\.com$/.test(url.host) || url.username || url.password) continue
+      const match = url.pathname.match(/^\/[a-z-]+\/subtitles\/([^/]+)\/?$/i)
+      if (match && validSlug(decodeURIComponent(match[1]))) return url.href
+    } catch { /* try the slug below */ }
+  }
+  const slug = typeof attributes.slug === 'string' ? attributes.slug.trim() : ''
+  return validSlug(slug) ? 'https://www.opensubtitles.com/en/subtitles/' + encodeURIComponent(slug) : null
+}
+
+function validSlug(slug: string): boolean {
+  return /^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u.test(slug) && !/^(null|undefined)$/i.test(slug)
+}
+
+/** Reuse only the current tab's unfinished, matching OpenSubtitles selection. */
+export function resumeSource(raw: string | null, fileId: number, now = Date.now()): { name: string; content: string } | null {
+  if (!raw) return null
+  try {
+    const draft = JSON.parse(raw)
+    if (draft?.sourceFileId !== fileId || !Number.isSafeInteger(fileId) || !Number.isFinite(draft.importedAt) ||
+        draft.importedAt > now || now - draft.importedAt > 2 * 60 * 60 * 1000 ||
+        typeof draft.name !== 'string' || typeof draft.content !== 'string' || !draft.content) return null
+    return { name: draft.name, content: draft.content }
+  } catch { return null }
+}
+
+// Equivalent digits and optional vocalization are common in Arabic searches.
+// Ignore Spanish stress accents, while keeping ñ and n distinct.
+function digits(text: string) {
+  return text.replace(/[٠-٩۰-۹]/g, c => String(c.charCodeAt(0) & 15))
+}
+export function normalizedTitle(value: string) {
+  return digits(value.normalize('NFKC').toLowerCase()).replace(/[ـً-ْٰ]/gu, '')
+    .replace(/[áéíóú]/g, c => c.normalize('NFD')[0]).replace(/[^\p{L}\p{N}]/gu, '')
+}
+
+const numerals = ['','I','II','III','IV','V','VI','VII','VIII','IX','X']
+const names = ['', 'One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten']
+
+// Only reinterpret a separate suffix. Keep "1917", "Se7en" and "District 9" literal
+// during lookup unless the provider actually has a corresponding alternate title.
+export function sequel(value: string) {
+  const match = digits(value.trim()).match(/^(.+?)[\s.:_-]+(?:(part|chapter|vol(?:ume)?)[\s.:_-]+)?(10|[1-9]|ii|iii|iv|vi{0,3}|ix|x|one|two|three|four|five|six|seven|eight|nine|ten)$/i)
+  if (!match) return
+  const token = match[3].toUpperCase()
+  const number = Math.max(Number(token) || 0, numerals.indexOf(token), names.findIndex(n => n.toUpperCase() === token))
+  if (!number || (!match[2] && (number === 1 || names.some(n => n.toUpperCase() === token) || ['X','V'].includes(token)))) return
+  const base = match[1].trim()
+  const kind = match[2]?.toLowerCase().replace(/^vol(?:ume)?$/, 'vol') || 'part'
+  const prefix = kind === 'vol' ? 'Vol' : kind === 'chapter' ? 'Chapter' : 'Part'
+  return { key: normalizedTitle(base) + '/' + kind + '/' + number,
+    alternatives: [base + ' ' + prefix + ' ' + names[number], base + ' ' + numerals[number], base + ' ' + number] }
+}
+
+export function exactTitle(title: string, query: string, releaseYear?: number): boolean {
+  const name = normalizedTitle(title)
+  const requested = normalizedTitle(query)
+  if (!name || !requested) return false
+  if (name === requested || (!!releaseYear && name + releaseYear === requested)) return true
+  const suffix = sequel(query)
+  return !!suffix && suffix.key === sequel(title)?.key
+}
+
+export const titleMatchesQuery = (title: string, searchQuery: string, releases: string[] = []) => {
+  if (exactTitle(title, searchQuery) || releases.some(release => !!release && exactTitle(release, searchQuery))) return true
+  const suffix = sequel(searchQuery)
+  if (suffix) {
+    // A continuation can also have a subtitle, e.g. Home Alone 2: Lost in New York.
+    if (title.includes(':') && sequel(title.split(':')[0])?.key === suffix.key) return true
+    return false
+  }
+  const words = searchQuery.split(/\s+/).map(normalizedTitle).filter(Boolean)
+  const normalized = normalizedTitle(title)
+  return words.length > 0 && words.every(word => normalized.includes(word))
+}
+
+export function sourceSearchParams(search: string) {
+  const params = new URLSearchParams(search)
+  const original = digits(params.get('query') || '').trim()
+  let query = original
+  // Remove technical tails only after a title. Do not treat arbitrary digits as resolution.
+  const release = query.match(/^(.+?)[\s._\-[\(]+(?:2160p|1080[pi]|720p|480p|web[ ._-]?(?:dl|rip)|blu[ ._-]?ray|b[dr]rip|x26[45]|hdtv)(?:\b|_)/i)
+  if (release) query = release[1].replace(/[._]+/g, ' ').trim()
+  const episode = query.match(/^(.+?)[\s._-]+(?:(?:season|s)[ ._-]*(\d{1,2})(?:[\s._-]*(?:episode|ep|e)[ ._-]*(\d{1,3}))?|(\d{1,2})x(\d{1,3}))\s*$/i)
+  if (episode && params.get('type') !== 'movie') {
+    query = episode[1].replace(/[._]+/g, ' ').trim()
+    params.set('type', 'episode')
+    if (!params.has('season_number')) params.set('season_number', String(Number(episode[2] ?? episode[4])))
+    if (!params.has('episode_number') && (episode[3] || episode[5])) params.set('episode_number', String(Number(episode[3] ?? episode[5])))
+  }
+  const dated = query.match(/^(.+?)[\s._-]+(?:\(((?:19|20)\d{2})\)|\[((?:19|20)\d{2})\]|((?:19|20)\d{2}))$/)
+  if (dated) {
+    const year = dated[2] || dated[3] || dated[4]
+    const literal = dated[4] && (Number(year) > new Date().getFullYear() + 2 ||
+      /^(?:wonder woman 1984|blade runner 2049|class of \d{4}|death race 2000|dracula 2000|godzilla 2000|fantasia 2000|dune 2000|in the year \d{4})$/i.test(query))
+    if (!literal && (!params.has('year') || params.get('year') === year)) {
+      query = dated[1].replace(/[._]+/g,' ').trim()
+      params.set('year', year)
+    }
+  }
+  if (query && params.has('query')) params.set('query', query)
+  params.set('page', '1')
+  return params
+}
+
+// Bounded Levenshtein with adjacent transpositions. Only suggest a correction,
+// never silently send a fuzzy match to the translator.
+export function closestTitle(query: string, candidates: string[]) {
+  const a = normalizedTitle(query.replace(/^the\s+/i,''))
+  if (a.length < 5 || a.length > 85) return
+  let best = a.length >= 11 ? 2 : 1
+  let value: string | undefined
+  for (const candidate of candidates) {
+    const b = normalizedTitle(candidate.replace(/^the\s+/i,''))
+    if (!b || b === a || Math.abs(a.length - b.length) > best ||
+      a.replace(/\D/g,'') !== b.replace(/\D/g,'') || exactTitle(candidate, query)) continue
+    let row = Array.from({ length: b.length + 1 }, (_,i) => i), prev = row
+    for (let i=1;i<=a.length;i++) {
+      const current = [i]
+      for (let j=1;j<=b.length;j++) {
+        current[j] = Math.min(row[j] + 1, current[j-1] + 1, row[j-1] + Number(a[i-1] !== b[j-1]))
+        if (i>1 && j>1 && a[i-1] === b[j-2] && a[i-2] === b[j-1]) current[j] = Math.min(current[j],prev[j-2]+1)
+      }
+      prev = row
+      row = current
+    }
+    const distance = row[b.length]
+    if (distance <= best) { value = candidate; best = distance - 1 }
+    if (!best) break
+  }
+  return value
+}
+
+export type SourceResult = {
+  id: string
+  attributes: {
+    language: string
+    release: string
+    from_trusted: boolean
+    download_count: number
+    foreign_parts_only?: boolean
+    files?: Array<{ ticket?: string; file_id: number; file_name: string | null }>
+    url?: string | null
+    slug?: string
+    download_url?: string | null
+    feature_details: {
+      feature_type: string; year: number; title: string; parent_title?: string
+      season_number?: number; episode_number?: number; imdb_id?: string | number; parent_imdb_id?: string | number
+    }
+  }
+}
+
+export function sourceTitle(item: SourceResult): string {
+  const d = item.attributes.feature_details
+  if (d.feature_type === 'Episode') {
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return (d.parent_title || d.title) + ' S' + pad(d.season_number!) + 'E' + pad(d.episode_number!)
+  }
+  return d.year ? d.title + ' (' + d.year + ')' : d.title
+}
+
+/** A fuzzy hit can be a different film. Never suggest an unrelated release or guess an episode. */
+export function matchingSources(items: SourceResult[], params: URLSearchParams, excluded: string[]) {
+  const query = params.get('query') || ''
+  const type = params.get('type')
+  const year = params.get('year')
+  return items.filter(({ attributes: a }) => {
+    const d = a?.feature_details
+    if (params.get('imdb_id') && String(d?.imdb_id) !== params.get('imdb_id')) return false
+    if (params.get('parent_imdb_id') && String(d?.parent_imdb_id) !== params.get('parent_imdb_id')) return false
+    if (!d || excluded.includes(a.language) || a.foreign_parts_only) return false
+    if (!a.files?.some(file => file.ticket) && !sourcePage(a)) return false
+    if (d.feature_type === 'Episode') {
+      return type !== 'movie' && Number.isInteger(d.season_number) && Number.isInteger(d.episode_number)
+        && (!params.has('season_number') || d.season_number === Number(params.get('season_number')))
+        && (!params.has('episode_number') || d.episode_number === Number(params.get('episode_number')))
+        && !!d.parent_title && exactTitle(d.parent_title, query)
+    }
+    return d.feature_type === 'Movie' && type !== 'episode' && (!year || Number(year) === Number(d.year))
+      && !!d.title && exactTitle(d.title, query, d.year)
+  }).sort(({ attributes: a }, { attributes: b }) =>
+    Number(!!b.files?.some(f => f.ticket)) - Number(!!a.files?.some(f => f.ticket)) ||
+    Number(b.from_trusted) - Number(a.from_trusted) || b.download_count - a.download_count)
+}

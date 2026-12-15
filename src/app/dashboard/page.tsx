@@ -1,5 +1,5 @@
 'use client'
-
+import { useSite } from '@/i18n/client'
 
 import { authFetch } from '@/lib/auth-fetch'
 import { useState, useEffect, Suspense } from 'react'
@@ -34,6 +34,8 @@ import { BarChart3, Settings } from 'lucide-react'
 import Link from 'next/link'
 
 function DashboardPageInner() {
+  const { tr, localPath } = useSite()
+
   const { user, loading: authLoading } = useAuth()
   const [showSuccessAlert, setShowSuccessAlert] = useState(false)
   const [dashboardStats, setDashboardStats] = useState({
@@ -100,7 +102,7 @@ function DashboardPageInner() {
   // Redirect to login if not authenticated (after auth check completes)
   useEffect(() => {
     if (!authLoading && !user) {
-      router.push('/login')
+      router.push(localPath('/login'))
     }
   }, [authLoading, user, router])
 
@@ -109,7 +111,7 @@ function DashboardPageInner() {
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-muted-foreground">Loading your dashboard...</p>
+          <p className="text-muted-foreground">{tr("Loading your dashboard...")}</p>
         </div>
       </div>
     )
@@ -118,7 +120,7 @@ function DashboardPageInner() {
   return (
     <EmailVerificationGuard>
       <div className="min-h-screen bg-background">
-        <div className="container mx-auto px-3 sm:px-4 py-4 sm:py-6 lg:py-8 max-w-7xl">
+        <div className="sb-width sb-dashboard py-8">
           {/* Success Alert */}
           {showSuccessAlert && (
             <Alert className="mb-6 border-primary/20 bg-primary/5">
@@ -126,7 +128,7 @@ function DashboardPageInner() {
               <AlertDescription className="text-foreground">
                 <div className="flex items-center justify-between">
                   <span>
-                    🎉 Credits purchased successfully! You can now use premium translation features.
+                    {tr("🎉 Credits purchased successfully! You can now use premium translation features.")}
                   </span>
                   <Button
                     variant="ghost"
@@ -144,10 +146,10 @@ function DashboardPageInner() {
           {/* Header */}
           <div className="mb-6 sm:mb-8">
             <h1 className="text-2xl sm:text-3xl font-bold text-foreground mb-2">
-              Welcome back, {user.displayName || user.email}!
+              {tr("Welcome back,")} {user.displayName || user.email}!
             </h1>
             <p className="text-sm sm:text-base text-muted-foreground">
-              Here's your account overview and translation activity.
+              {tr("Here's your account overview and translation activity.")}
             </p>
           </div>
 
@@ -158,27 +160,27 @@ function DashboardPageInner() {
             rel="noopener noreferrer"
             className="group block mb-6 sm:mb-8"
           >
-            <div className="relative overflow-hidden rounded-xl border border-amber-200/50 dark:border-amber-800/30 bg-gradient-to-r from-amber-50 via-orange-50 to-yellow-50 dark:from-amber-950/20 dark:via-orange-950/20 dark:to-yellow-950/20 p-3 sm:p-4 transition-all duration-300 hover:shadow-lg hover:shadow-amber-500/10 hover:border-amber-300 dark:hover:border-amber-700">
-              <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-bl from-amber-400/10 to-transparent rounded-bl-full" />
+            <div className="rounded-xl border bg-card p-4 hover:border-primary">
+              <div className="hidden from-amber-400/10 to-transparent rounded-bl-full" />
               <div className="relative flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center shadow-md shadow-amber-500/20 flex-shrink-0">
+                  <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-primary flex items-center justify-center shadow-md shadow-amber-500/20 flex-shrink-0">
                     <Gamepad2 className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-sm text-foreground">UltiQuiz</span>
                       <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 font-medium">
-                        From Our Studio
+                        {tr("From Our Studio")}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">
-                      🎬 Can you guess the movie from a single frame? Test your cinema knowledge!
+                      {tr("🎬 Can you guess the movie from a single frame? Test your cinema knowledge!")}
                     </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0 ml-3">
-                  <span className="hidden sm:inline text-xs font-medium text-amber-600 dark:text-amber-400 group-hover:underline">Play Now</span>
+                  <span className="hidden sm:inline text-xs font-medium text-amber-600 dark:text-amber-400 group-hover:underline">{tr("Play Now")}</span>
                   <ExternalLink className="w-4 h-4 text-amber-500 group-hover:text-amber-600 transition-colors" />
                 </div>
               </div>
@@ -190,18 +192,18 @@ function DashboardPageInner() {
             <TabsList className="grid w-full grid-cols-3 max-w-lg mx-auto mb-6 sm:mb-8">
               <TabsTrigger value="overview" className="flex items-center space-x-1 sm:space-x-2 text-xs sm:text-sm">
                 <Zap className="w-3 h-3 sm:w-4 sm:h-4" />
-                <span className="hidden xs:inline">Overview</span>
-                <span className="xs:hidden">Stats</span>
+                <span className="hidden xs:inline">{tr("Overview")}</span>
+                <span className="xs:hidden">{tr("Stats")}</span>
               </TabsTrigger>
               <TabsTrigger value="analytics" className="flex items-center space-x-1 sm:space-x-2 text-xs sm:text-sm">
                 <BarChart3 className="w-3 h-3 sm:w-4 sm:h-4" />
-                <span className="hidden xs:inline">Analytics</span>
-                <span className="xs:hidden">Charts</span>
+                <span className="hidden xs:inline">{tr("Analytics")}</span>
+                <span className="xs:hidden">{tr("Charts")}</span>
               </TabsTrigger>
               <TabsTrigger value="settings" className="flex items-center space-x-1 sm:space-x-2 text-xs sm:text-sm">
                 <Settings className="w-3 h-3 sm:w-4 sm:h-4" />
-                <span className="hidden xs:inline">Settings</span>
-                <span className="xs:hidden">Config</span>
+                <span className="hidden xs:inline">{tr("Settings")}</span>
+                <span className="xs:hidden">{tr("Config")}</span>
               </TabsTrigger>
             </TabsList>
 
@@ -218,42 +220,42 @@ function DashboardPageInner() {
                     <CardHeader>
                       <CardTitle className="flex items-center space-x-2">
                         <Zap className="w-5 h-5 text-primary" />
-                        <span>Quick Actions</span>
+                        <span>{tr("Quick Actions")}</span>
                       </CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-3">
                       <Button asChild className="w-full justify-between">
-                        <Link href="/translate">
-                          <span>Translate Subtitles</span>
+                        <Link href={localPath("/translate")}>
+                          <span>{tr("Translate Subtitles")}</span>
                           <ArrowRight className="w-4 h-4" />
                         </Link>
                       </Button>
                       <Button variant="outline" asChild className="w-full justify-between">
-                        <Link href="/subtitles-search">
-                          <span>Find Subtitles</span>
+                        <Link href={localPath("/subtitles-search")}>
+                          <span>{tr("Find Subtitles")}</span>
                           <ArrowRight className="w-4 h-4" />
                         </Link>
                       </Button>
                       <Button variant="outline" asChild className="w-full justify-between">
-                        <Link href="/batch">
-                          <span>Batch Processing</span>
+                        <Link href={localPath("/batch")}>
+                          <span>{tr("Batch Processing")}</span>
                           <ArrowRight className="w-4 h-4" />
                         </Link>
                       </Button>
-                      <Button variant="outline" asChild className="w-full justify-between bg-gradient-to-r from-blue-50 to-purple-50 hover:from-blue-100 hover:to-purple-100 border-blue-200 text-blue-700 hover:text-blue-800 dark:from-blue-950 dark:to-purple-950 dark:border-blue-800 dark:text-blue-300 dark:hover:text-blue-200">
-                        <Link href="/feedback">
+                      <Button variant="outline" asChild className="w-full justify-between">
+                        <Link href={localPath("/feedback")}>
                           <span className="flex items-center gap-2">
                             <MessageSquare className="w-4 h-4" />
-                            Share Feedback
+                            {tr("Share Feedback")}
                           </span>
                           <ArrowRight className="w-4 h-4" />
                         </Link>
                       </Button>
                       <Button variant="outline" asChild className="w-full justify-between">
-                        <Link href="/my-feedback">
+                        <Link href={localPath("/my-feedback")}>
                           <span className="flex items-center gap-2">
                             <MessageSquare className="w-4 h-4" />
-                            My Feedback
+                            {tr("My Feedback")}
                           </span>
                           <ArrowRight className="w-4 h-4" />
                         </Link>
@@ -270,7 +272,7 @@ function DashboardPageInner() {
                       <CardHeader className="pb-3">
                         <CardTitle className="flex items-center space-x-2">
                           <FileText className="w-5 h-5 text-primary" />
-                          <span>Translations</span>
+                          <span>{tr("Translations")}</span>
                         </CardTitle>
                       </CardHeader>
                       <CardContent>
@@ -282,7 +284,7 @@ function DashboardPageInner() {
                           )}
                         </div>
                         <p className="text-sm text-muted-foreground">
-                          Files translated this month
+                          {tr("Files translated this month")}
                         </p>
                       </CardContent>
                     </Card>
@@ -291,7 +293,7 @@ function DashboardPageInner() {
                       <CardHeader className="pb-3">
                         <CardTitle className="flex items-center space-x-2">
                           <TrendingUp className="w-5 h-5 text-purple-600" />
-                          <span>Credits Used</span>
+                          <span>{tr("Credits Used")}</span>
                         </CardTitle>
                       </CardHeader>
                       <CardContent>
@@ -303,7 +305,7 @@ function DashboardPageInner() {
                           )}
                         </div>
                         <p className="text-sm text-muted-foreground">
-                          Credits spent this month
+                          {tr("Credits spent this month")}
                         </p>
                       </CardContent>
                     </Card>
@@ -318,9 +320,9 @@ function DashboardPageInner() {
                   {/* Getting Started Guide */}
                   <Card className="border-primary/20 bg-primary/5">
                     <CardHeader>
-                      <CardTitle className="text-foreground">🚀 Getting Started</CardTitle>
+                      <CardTitle className="text-foreground">{tr("🚀 Getting Started")}</CardTitle>
                       <CardDescription className="text-muted-foreground">
-                        Make the most of your credits with these tips
+                        {tr("Make the most of your credits with these tips")}
                       </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-3">
@@ -329,8 +331,8 @@ function DashboardPageInner() {
                           <span className="text-xs font-bold text-primary">1</span>
                         </div>
                         <div>
-                          <p className="font-medium text-foreground">Upload your SRT file</p>
-                          <p className="text-sm text-muted-foreground">Support for various subtitle formats</p>
+                          <p className="font-medium text-foreground">{tr("Upload your SRT file")}</p>
+                          <p className="text-sm text-muted-foreground">{tr("Support for various subtitle formats")}</p>
                         </div>
                       </div>
                       <div className="flex items-start space-x-3">
@@ -338,8 +340,8 @@ function DashboardPageInner() {
                           <span className="text-xs font-bold text-primary">2</span>
                         </div>
                         <div>
-                          <p className="font-medium text-foreground">Choose your AI service</p>
-                          <p className="text-sm text-muted-foreground">First complete file free in either quality; then 0.5 Standard or 1.5 Premium credits per 20 subtitles</p>
+                          <p className="font-medium text-foreground">{tr("Choose your AI service")}</p>
+                          <p className="text-sm text-muted-foreground">{tr("First complete file free in either quality; then 0.5 Standard or 1.5 Premium credits per 20 subtitles")}</p>
                         </div>
                       </div>
                       <div className="flex items-start space-x-3">
@@ -347,8 +349,8 @@ function DashboardPageInner() {
                           <span className="text-xs font-bold text-primary">3</span>
                         </div>
                         <div>
-                          <p className="font-medium text-foreground">Download your translation</p>
-                          <p className="text-sm text-muted-foreground">Review, edit, and download the translated subtitle file</p>
+                          <p className="font-medium text-foreground">{tr("Download your translation")}</p>
+                          <p className="text-sm text-muted-foreground">{tr("Review, edit, and download the translated subtitle file")}</p>
                         </div>
                       </div>
                     </CardContent>

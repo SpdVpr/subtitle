@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import React, { useState, useCallback, useRef, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -35,12 +36,14 @@ interface PopupWindowRef {
 }
 
 export function SubtitlePopupController() {
+  const { tr, localPath } = useSite()
+
   const [configuration, setConfiguration] = useState<OverlayConfiguration>(DEFAULT_OVERLAY_CONFIGURATION)
   const [entries, setEntries] = useState<OverlaySubtitleEntry[]>([])
   const [currentTime, setCurrentTime] = useState(0)
   const [isPlaying, setIsPlaying] = useState(false)
   const popupRef = useRef<PopupWindowRef>({ window: null, isOpen: false })
-  const intervalRef = useRef<NodeJS.Timeout>()
+  const intervalRef = useRef<NodeJS.Timeout | undefined>(undefined)
 
   // Convert subtitle entries to overlay entries
   const convertToOverlayEntries = useCallback((subtitleEntries: any[]): OverlaySubtitleEntry[] => {
@@ -62,19 +65,19 @@ export function SubtitlePopupController() {
     if (!file) return
 
     if (!file.name.toLowerCase().endsWith('.srt')) {
-      toast.error('Please select a valid SRT subtitle file')
+      toast.error(tr("Please select a valid SRT subtitle file"))
       return
     }
 
     try {
-      toast.info('Processing subtitle file...')
+      toast.info(tr("Processing subtitle file..."))
       const subtitleFile = await SubtitleProcessor.processFile(file)
       const overlayEntries = convertToOverlayEntries(subtitleFile.entries)
       setEntries(overlayEntries)
-      toast.success(`Loaded ${overlayEntries.length} subtitle entries`)
+      toast.success(tr("Loaded %1 subtitle entries", overlayEntries.length))
     } catch (error) {
       console.error('Failed to load subtitle file:', error)
-      toast.error('Failed to load subtitle file. Please check the format.')
+      toast.error(tr("Failed to load subtitle file. Please check the format."))
     }
   }, [convertToOverlayEntries])
 
@@ -86,20 +89,20 @@ export function SubtitlePopupController() {
         const parsedEntries = JSON.parse(translatedContent)
         const overlayEntries = convertToOverlayEntries(parsedEntries)
         setEntries(overlayEntries)
-        toast.success(`Loaded ${overlayEntries.length} subtitles from translation results`)
+        toast.success(tr("Loaded %1 subtitles from translation results", overlayEntries.length))
       } else {
-        toast.info('No translation results found. Please translate a subtitle file first.')
+        toast.info(tr("No translation results found. Please translate a subtitle file first."))
       }
     } catch (error) {
       console.error('Failed to load from translation results:', error)
-      toast.error('Failed to load translation results')
+      toast.error(tr("Failed to load translation results"))
     }
   }, [convertToOverlayEntries])
 
   // Open popup window
   const openPopupWindow = useCallback(() => {
     if (entries.length === 0) {
-      toast.error('Please load a subtitle file first')
+      toast.error(tr("Please load a subtitle file first"))
       return
     }
 
@@ -122,10 +125,10 @@ export function SubtitlePopupController() {
       'alwaysRaised=yes'
     ].join(',')
 
-    const popup = window.open('/subtitle-popup/overlay', 'subtitleOverlay', popupFeatures)
+    const popup = window.open(localPath('/subtitle-popup/overlay'), 'subtitleOverlay', popupFeatures)
     
     if (!popup) {
-      toast.error('Popup was blocked. Please allow popups for this site.')
+      toast.error(tr("Popup was blocked. Please allow popups for this site."))
       return
     }
 
@@ -146,11 +149,11 @@ export function SubtitlePopupController() {
       if (popup.closed) {
         popupRef.current = { window: null, isOpen: false }
         clearInterval(checkClosed)
-        toast.info('Subtitle window closed')
+        toast.info(tr("Subtitle window closed"))
       }
     }, 1000)
 
-    toast.success('Subtitle window opened! Position it over your video.')
+    toast.success(tr("Subtitle window opened! Position it over your video."))
   }, [entries, configuration, currentTime])
 
   // Send message to popup
@@ -224,16 +227,16 @@ export function SubtitlePopupController() {
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
             <ExternalLink className="h-5 w-5" />
-            <span>Subtitle Popup Controller</span>
+            <span>{tr("Subtitle Popup Controller")}</span>
           </CardTitle>
           <CardDescription>
-            Load subtitles and open a popup window that stays on top of any video
+            {tr("Load subtitles and open a popup window that stays on top of any video")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           {/* File Upload */}
           <div className="space-y-2">
-            <Label htmlFor="subtitle-file">Load Subtitle File (.srt)</Label>
+            <Label htmlFor="subtitle-file">{tr("Load Subtitle File (.srt)")}</Label>
             <Input
               id="subtitle-file"
               type="file"
@@ -242,7 +245,7 @@ export function SubtitlePopupController() {
             />
             {entries.length > 0 && (
               <p className="text-sm text-green-600 dark:text-green-400">
-                ✅ {entries.length} subtitles loaded
+                ✅ {entries.length} {tr("subtitles loaded")}
               </p>
             )}
           </div>
@@ -255,10 +258,10 @@ export function SubtitlePopupController() {
               className="w-full"
             >
               <Upload className="h-4 w-4 mr-2" />
-              Load from Translation Results
+              {tr("Load from Translation Results")}
             </Button>
             <p className="text-xs text-muted-foreground">
-              Load subtitles from your recent translation
+              {tr("Load subtitles from your recent translation")}
             </p>
           </div>
 
@@ -267,9 +270,9 @@ export function SubtitlePopupController() {
           {/* Popup Control */}
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="font-semibold">Subtitle Window</h3>
+              <h3 className="font-semibold">{tr("Subtitle Window")}</h3>
               <p className="text-sm text-muted-foreground">
-                {popupRef.current.isOpen ? 'Window is open' : 'Window is closed'}
+                {popupRef.current.isOpen ? tr("Window is open") : tr("Window is closed")}
               </p>
             </div>
             <Button 
@@ -278,7 +281,7 @@ export function SubtitlePopupController() {
               className="bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700"
             >
               <ExternalLink className="h-4 w-4 mr-2" />
-              Open Subtitle Window
+              {tr("Open Subtitle Window")}
             </Button>
           </div>
 
@@ -287,7 +290,7 @@ export function SubtitlePopupController() {
             <>
               <Separator />
               <div className="space-y-4">
-                <h3 className="font-semibold">Demo Playback (for testing)</h3>
+                <h3 className="font-semibold">{tr("Demo Playback (for testing)")}</h3>
                 <div className="flex items-center space-x-4">
                   <Button
                     variant="outline"
@@ -323,20 +326,20 @@ export function SubtitlePopupController() {
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
             <Settings className="h-5 w-5" />
-            <span>Subtitle Appearance</span>
+            <span>{tr("Subtitle Appearance")}</span>
           </CardTitle>
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="style" className="w-full">
             <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="style">Style</TabsTrigger>
-              <TabsTrigger value="sync">Sync</TabsTrigger>
+              <TabsTrigger value="style">{tr("Style")}</TabsTrigger>
+              <TabsTrigger value="sync">{tr("Sync")}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="style" className="space-y-4 mt-4">
               {/* Font Size */}
               <div className="space-y-2">
-                <Label>Font Size: {configuration.style.fontSize}px</Label>
+                <Label>{tr("Font Size:")} {configuration.style.fontSize}{tr("px")}</Label>
                 <Slider
                   value={[configuration.style.fontSize]}
                   onValueChange={([value]) => updateConfiguration({
@@ -351,7 +354,7 @@ export function SubtitlePopupController() {
               {/* Colors */}
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Text Color</Label>
+                  <Label>{tr("Text Color")}</Label>
                   <Input
                     type="color"
                     value={configuration.style.color}
@@ -361,7 +364,7 @@ export function SubtitlePopupController() {
                   />
                 </div>
                 <div className="space-y-2">
-                  <Label>Background Color</Label>
+                  <Label>{tr("Background Color")}</Label>
                   <Input
                     type="color"
                     value={configuration.style.backgroundColor}
@@ -374,7 +377,7 @@ export function SubtitlePopupController() {
 
               {/* Background Opacity */}
               <div className="space-y-2">
-                <Label>Background Opacity: {Math.round(configuration.style.backgroundOpacity * 100)}%</Label>
+                <Label>{tr("Background Opacity:")} {Math.round(configuration.style.backgroundOpacity * 100)}%</Label>
                 <Slider
                   value={[configuration.style.backgroundOpacity]}
                   onValueChange={([value]) => updateConfiguration({
@@ -390,7 +393,7 @@ export function SubtitlePopupController() {
             <TabsContent value="sync" className="space-y-4 mt-4">
               {/* Time Offset */}
               <div className="space-y-2">
-                <Label>Time Offset: {configuration.synchronization.offset}ms</Label>
+                <Label>{tr("Time Offset:")} {configuration.synchronization.offset}{tr("ms")}</Label>
                 <div className="flex space-x-2">
                   <Button
                     variant="outline"
@@ -414,7 +417,7 @@ export function SubtitlePopupController() {
                       }
                     })}
                   >
-                    +500ms
+                    {tr("+500ms")}
                   </Button>
                   <Button
                     variant="outline"
@@ -426,7 +429,7 @@ export function SubtitlePopupController() {
                       }
                     })}
                   >
-                    Reset
+                    {tr("Reset")}
                   </Button>
                 </div>
               </div>

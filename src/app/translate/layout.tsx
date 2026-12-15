@@ -1,5 +1,5 @@
+import { alternates } from '@/i18n/site'
 import type { Metadata } from "next";
-import { BatchProvider } from '@/components/providers/batch-provider'
 
 export const metadata: Metadata = {
   title: 'Translate Subtitles',
@@ -33,14 +33,7 @@ export const metadata: Metadata = {
     description: 'Translate your subtitle files using AI-powered translation services.',
     images: ['/og-image-en.png'],
   },
-  alternates: {
-    canonical: '/translate',
-    languages: {
-      'en': '/translate',
-      'cs': '/cs/translate',
-      'x-default': '/translate',
-    },
-  },
+  alternates: alternates('/translate', 'en'),
 }
 
 export default function TranslateLayout({
@@ -48,5 +41,5 @@ export default function TranslateLayout({
 }: {
   children: React.ReactNode
 }) {
-  return <BatchProvider>{children}</BatchProvider>
+  return children
 }

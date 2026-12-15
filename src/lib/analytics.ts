@@ -1,6 +1,7 @@
 'use client'
 
-import { track } from '@/lib/traffic/client'
+import { activeFinder, searchStep } from './traffic/finder-client'
+import { track, type TrafficProps } from '@/lib/traffic/client'
 
 // Google Analytics 4 implementation
 declare global {
@@ -74,9 +75,9 @@ const errorReason = (message: string) => String(message || 'unknown').replace(/\
 
 export const analytics = {
   // Translation events
-  translationStarted: (sourceLanguage: string, targetLanguage: string, fileSize: number) => {
+  translationStarted: (sourceLanguage: string, targetLanguage: string, fileSize: number, decision?: TrafficProps) => {
     trackEvent('translation_started', 'translation', `${sourceLanguage}_to_${targetLanguage}`, fileSize)
-    track('translation_start', { from: sourceLanguage, to: targetLanguage, kb: kb(fileSize) })
+    track('translation_start', { ...decision, target: undefined, from: sourceLanguage, to: targetLanguage, kb: kb(fileSize) })
   },
 
   translationIntent: (source: string) => {
@@ -84,19 +85,19 @@ export const analytics = {
     track('translate_intent', { from: source })
   },
   
-  translationCompleted: (sourceLanguage: string, targetLanguage: string, duration: number, subtitleCount: number, free?: boolean) => {
+  translationCompleted: (sourceLanguage: string, targetLanguage: string, duration: number, subtitleCount: number, free?: boolean, flow?: TrafficProps) => {
     trackEvent('translation_completed', 'translation', `${sourceLanguage}_to_${targetLanguage}`, duration, {
       subtitle_count: subtitleCount,
       processing_time: duration
     })
-    track('translation_done', { from: sourceLanguage, to: targetLanguage, sec: Math.round(duration / 1000), lines: subtitleCount, free })
+    track('translation_done', { ...flow, from: sourceLanguage, to: targetLanguage, sec: Math.round(duration / 1000), lines: subtitleCount, free })
   },
   
-  translationFailed: (sourceLanguage: string, targetLanguage: string, error: string) => {
+  translationFailed: (sourceLanguage: string, targetLanguage: string, error: string, flow?: TrafficProps) => {
     trackEvent('translation_failed', 'translation', `${sourceLanguage}_to_${targetLanguage}`, undefined, {
       error_message: error
     })
-    track('translation_fail', { from: sourceLanguage, to: targetLanguage, error: errorReason(error) })
+    track('translation_fail', { ...flow, from: sourceLanguage, to: targetLanguage, error: errorReason(error) })
   },
 
   // File events
@@ -105,14 +106,14 @@ export const analytics = {
     track('file_upload', { ext: fileType.toLowerCase().slice(0, 10), kb: kb(fileSize) })
   },
   
-  fileDownloaded: (fileType: string, language: string) => {
+  fileDownloaded: (fileType: string, language: string, flow?: TrafficProps) => {
     trackEvent('file_downloaded', 'file', `${fileType}_${language}`)
-    track('download', { ext: fileType.toLowerCase().slice(0, 10), lang: language })
+    track('download', { ...flow, ext: fileType.toLowerCase().slice(0, 10), lang: language })
   },
 
-  subtitleSearchCompleted: (source: 'opensubtitles' | 'jimaku', language: string, resultCount: number) => {
+  subtitleSearchCompleted: (source: 'opensubtitles' | 'jimaku', language: string, resultCount: number, shown?: { displayed: number; matched: number }) => {
     trackEvent('subtitle_search_completed', 'subtitle_search', `${source}_${language}`, resultCount)
-    track('search', { source, lang: language, results: resultCount })
+    track('search', { source, lang: language, results: resultCount, ...shown })
   },
 
   subtitleSourceOpened: (source: 'opensubtitles' | 'jimaku') => {
@@ -150,6 +151,7 @@ export const analytics = {
   userRegistered: (method: string) => {
     trackEvent('sign_up', 'user', method)
     track('signup', { method })
+    searchStep(activeFinder(),'signup')
   },
 
   signUpStarted: (method: string) => {
@@ -176,9 +178,9 @@ export const analytics = {
     trackEvent('favorite_language_removed', 'feature', language)
   },
   
-  batchTranslationStarted: (fileCount: number, targetLanguage: string) => {
+  batchTranslationStarted: (fileCount: number, targetLanguage: string, decision?: TrafficProps) => {
     trackEvent('batch_translation_started', 'batch', targetLanguage, fileCount)
-    track('batch_start', { files: fileCount, to: targetLanguage })
+    track('batch_start', { ...decision, files: fileCount, to: targetLanguage })
   },
 
   // Video tools
@@ -246,10 +248,9 @@ export const trackPurchase = (transactionId: string, value: number, currency: st
   // A reload of the success page must not count the purchase twice.
   try {
     const key = `subtitlebot-purchase-${transactionId}`
-    if (!sessionStorage.getItem(key)) {
-      sessionStorage.setItem(key, '1')
-      track('purchase', { value, currency: currency.toLowerCase() })
-    }
+    if (sessionStorage.getItem(key)) return
+    sessionStorage.setItem(key, '1')
+    track('purchase', { value, currency: currency.toLowerCase() })
   } catch {
     track('purchase', { value, currency: currency.toLowerCase() })
   }
@@ -262,7 +263,7 @@ export const trackPurchase = (transactionId: string, value: number, currency: st
     items: [{
       item_id: 'premium_credits',
       item_name: 'Premium Translation Credits',
-      category: 'subscription',
+      category: 'credits',
       quantity: 1,
       price: value
     }]

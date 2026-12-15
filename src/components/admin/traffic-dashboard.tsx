@@ -5,9 +5,12 @@ import { adminFetch } from '@/lib/admin-fetch'
 import { OPT_OUT_KEY, isOptedOut } from '@/lib/traffic/client'
 import type { Conv, TrafficDay } from '@/lib/traffic/core'
 import type { TrafficStats } from '@/lib/traffic/store'
+import { AccountOutcomes, ConversionPaths, PerformanceTable } from './traffic-outcomes'
+import { SearchAnalytics } from './search-analytics'
+import { ImportMonitor } from './import-monitor'
 import { TrafficLivePanel } from './traffic-live-panel'
 import {
-  BarChart, Empty, Funnel, InlineBar, Kpi, Panel, ShareList,
+  BarChart, Empty, InlineBar, Kpi, Panel, ShareList,
   countryName, dayLabel, duration, fmt, languageName, pct,
 } from './traffic-ui'
 
@@ -22,15 +25,55 @@ const STATUS: Record<string, string> = {
   error: 'chyba kontroly',
 }
 const FEATURES: Array<[string, string]> = [
+  ['rating_view', 'Hodnocení: zobrazení výzvy'],
+  ['rating_saved', 'Hodnocení: uložené hvězdičky'],
+  ['rating_reason', 'Hodnocení: výběr důvodu'],
+  ['rating_comment', 'Hodnocení: odeslaný komentář'],
+  ['generation_offer', 'Přepis ze zvuku: nabídka ve vyhledávání a katalogu'],
+  ['generation_click', 'Přepis ze zvuku: proklik z nabídky'],
+  ['generation_ready', 'Přepis ze zvuku: soubor připraven'],
+  ['generation_preview', 'Přepis ze zvuku: spuštění ukázky'],
+  ['generation_sample_done', 'Přepis ze zvuku: dokončená ukázka'],
+  ['generation_start', 'Přepis ze zvuku: spuštění nebo pokračování'],
+  ['generation_done', 'Přepis ze zvuku: dokončeno'],
+  ['generation_download', 'Přepis ze zvuku: stažení SRT včetně ukázek'],
+  ['generation_store', 'Přepis ze zvuku: otevření nákupu kreditů'],
+  ['generation_translate', 'Přepis ze zvuku: předání SRT do překladače'],
+  ['generation_translated', 'Přepis ze zvuku: automatický překlad dokončen'],
+  ['generation_error', 'Přepis ze zvuku: chyba'],
   ['catalog_check', 'Katalog: kontrola jazyka titulků (automaticky)'],
   ['catalog_open', 'Katalog: otevřeli titulky ke stažení'],
   ['catalog_translate', 'Katalog: klikli na „Přeložit“'],
   ['search', 'Vyhledávání titulků'],
   ['search_open', 'Otevřeli nalezené titulky'],
+  ['source_offer', 'Nabídka překladu při chybějících titulcích'],
+  ['os_target_open', 'Otevřeli jazyky před načtením'],
+  ['os_target_pick', 'Vybrali jazyk před načtením'],
+  ['os_target_dismiss', 'Zavřeli výběr bez načtení'],
+  ['source_import', 'Pokus o přímé načtení titulků včetně Anime'],
+  ['import_ready', 'Přímé načtení dokončeno'],
+  ['import_reused', 'Použit rozpracovaný soubor bez nového stažení'],
+  ['import_quota', 'Načtení zastavil limit'],
+  ['import_failed', 'Jiná chyba přímého načtení'],
+  ['archive_select', 'Vybrali titulky ze ZIPu'],
+  ['subtitle_share', 'Sdíleli titulky'],
+  ['subtitle_help', 'Otevřeli návod k použití titulků'],
   ['translate_intent', 'Otevřeli překladač'],
+  ['file_ready', 'Soubor připravený k překladu'],
   ['file_upload', 'Nahráli soubor do překladače'],
   ['translation_start', 'Spustili překlad'],
   ['translation_done', 'Dokončený překlad'],
+  ['upload_error', 'Problém s nahráním nebo obnovením souboru'],
+  ['recovery_start', 'Kontrola překladu po přerušení'],
+  ['recovery_done', 'Obnovili dokončený překlad'],
+  ['recovery_failed', 'Překlad se nepodařilo obnovit'],
+  ['recovery_unconfirmed', 'Výsledek zatím nelze potvrdit'],
+  ['locale_view', 'Viděli nabídku jazyka webu'],
+  ['locale_accept', 'Přijali navržený jazyk webu'],
+  ['locale_dismiss', 'Zavřeli nabídku jazyka webu'],
+  ['locale_select', 'Změnili jazyk webu ručně'],
+  ['signup_view', 'Viděli registraci v překladači'],
+  ['signup_click', 'Klikli na registraci v překladači'],
   ['translation_fail', 'Překlad selhal'],
   ['download', 'Stáhli přeložený soubor'],
   ['batch_start', 'Hromadný překlad'],
@@ -45,6 +88,20 @@ const FEATURES: Array<[string, string]> = [
   ['pricing_view', 'Viděli ceník'],
   ['checkout', 'Šli k platbě'],
   ['purchase', 'Zaplatili'],
+  ['credit_shortfall', 'Na překlad chyběly kredity'],
+  ['pack_offer', 'Otevřeli nabídku kreditů v překladači'],
+  ['pack_selected', 'Vybrali balíček a pokračovali ke Stripe'],
+  ['checkout_error', 'Nepodařilo se otevřít platbu'],
+  ['payment_pending', 'Čekali přes 30 sekund na potvrzení platby'],
+  ['draft_resumed', 'Po platbě obnovili soubor'],
+  ['resumed_start', 'Po návratu spustili překlad'],
+  ['resumed_done', 'Po návratu dokončili překlad'],
+  ['next_file', 'Zvolili další soubor'],
+  ['next_episode', 'Vyhledali další epizodu'],
+  ['season_offer', 'Přešli na překlad série'],
+  ['title_follow', 'Začali sledovat titul'],
+  ['search_saved', 'Uložili hledání'],
+  ['saved_open', 'Vrátili se k uloženému titulu nebo hledání'],
   ['feedback', 'Poslali zpětnou vazbu'],
 ]
 
@@ -152,6 +209,9 @@ export function TrafficDashboard() {
       </div>
 
       <TrafficLivePanel />
+      <SearchAnalytics />
+      <ImportMonitor />
+      <AccountOutcomes />
 
       {error && <p className="rounded-xl border border-destructive/40 p-4 text-sm text-destructive">Statistiky se nepodařilo načíst ({error}).</p>}
       {busy && !stats && <div className="h-64 animate-pulse rounded-xl border bg-card" />}
@@ -160,14 +220,14 @@ export function TrafficDashboard() {
       {stats && t && (
         <>
           <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Kpi label="Návštěvníci" value={fmt(visitors)} hint={`Ø ${fmt(Math.round(visitors / measuredDays))} denně · ${fmt(t.logged)} přihlášených`} />
+            <Kpi label="Denní ID návštěvníků" value={fmt(visitors)} hint={`Ø ${fmt(Math.round(visitors / measuredDays))} denně · ${fmt(t.logged)} přihlášených`} />
             <Kpi label="Zobrazení stránek" value={fmt(t.pageViews)} hint={visitors ? `Ø ${(t.pageViews / visitors).toFixed(1).replace('.', ',')} na návštěvníka` : ''} />
             <Kpi label="Čas na webu" value={visitors ? duration(t.activeSec / visitors) : '–'} hint={`průměr · déle než 30 s: ${pct(t.engaged, visitors)}`} />
             <Kpi label="Odešli hned" value={pct(t.bounced, visitors)} hint="1 stránka a méně než 10 s" />
             <Kpi label="Něco vyzkoušeli" value={fmt(t.acted)} hint={`${pct(t.acted, visitors)} návštěvníků (hledání, nástroj, překlad…)`} />
             <Kpi label="Spustili překlad" value={fmt(u('translation_start'))} hint={`${pct(u('translation_start'), visitors)} návštěvníků · ${fmt(t.db?.jobsDone ?? c('translation_done'))} hotových překladů`} />
             <Kpi label="Registrace" value={fmt(signups)} hint={`${pct(signups, visitors)} návštěvníků`} />
-            <Kpi label="Nákupy" value={fmt(purchases)} hint={t.db ? `$${fmt(t.db.revenue)} · ${fmt(t.db.buyers)} kupujících` : ''} />
+            <Kpi label="Nákupy" value={fmt(purchases)} hint={t.db ? `$${fmt(t.db.revenue)} · ${fmt(t.db.buyers)} kupujících v součtu po dnech` : ''} />
           </section>
 
           <section className="grid gap-3 lg:grid-cols-2">
@@ -181,39 +241,19 @@ export function TrafficDashboard() {
             <BarChart title="Nákupy za den" labels={labels} values={series('purchases')} tone="rose" />
           </section>
 
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Panel title="🪜 Od návštěvy k překladu" note="Unikátní lidé za den">
-              <Funnel steps={[
-                { label: 'Přišli na web', value: visitors },
-                { label: 'Něco vyzkoušeli', value: t.acted },
-                { label: 'Nahráli soubor', value: u('file_upload') },
-                { label: 'Spustili překlad', value: u('translation_start') },
-                { label: 'Dokončili překlad', value: u('translation_done') },
-                { label: 'Stáhli výsledek', value: u('download') },
-              ]} />
-            </Panel>
-            <Panel title="👤 Registrace" note="Unikátní lidé za den">
-              <Funnel steps={[
-                { label: 'Začali registraci', value: u('signup_start') },
-                { label: 'Zaregistrovali se', value: u('signup') },
-                { label: 'Ověřili e-mail', value: u('email_verified') },
-              ]} />
-              <p className="mt-3 text-xs text-muted-foreground">
-                Podle databáze {fmt(t.db?.signups ?? 0)} nových účtů · přihlášení {fmt(c('login'))}×
-                {Object.keys(t.signupMethods ?? {}).length > 0 && ` · ${entries(t.signupMethods).map(([k, v]) => `${k} ${v}`).join(', ')}`}
-              </p>
-            </Panel>
-            <Panel title="💳 Od ceníku k platbě" note="Unikátní lidé za den">
-              <Funnel steps={[
-                { label: 'Viděli ceník', value: u('pricing_view') },
-                { label: 'Šli k platbě', value: u('checkout') },
-                { label: 'Zaplatili', value: u('purchase') },
-              ]} />
-              <p className="mt-3 text-xs text-muted-foreground">
-                Podle databáze {fmt(t.db?.purchases ?? 0)} nákupů za ${fmt(t.db?.revenue ?? 0)}
-              </p>
-            </Panel>
-          </div>
+          <ConversionPaths journeys={t.journeys} />
+          <PerformanceTable performance={t.performance} />
+          <Panel title="Registrace a přihlášení" note="Samostatné počty denních ID bez ohledu na pořadí">
+            <div className="grid gap-3 text-sm sm:grid-cols-3">
+              <span>Začali registraci · {fmt(u('signup_start'))}</span>
+              <span>Zaregistrovali se · {fmt(u('signup'))}</span>
+              <span>Ověřili e-mail · {fmt(u('email_verified'))}</span>
+            </div>
+            <p className="mt-3 text-xs text-muted-foreground">
+              Nové účty podle databáze · {fmt(t.db?.signups)} · přihlášení {fmt(c('login'))}×
+              {entries(t.signupMethods).map(([k, v]) => ' · ' + k + ' ' + fmt(v))}
+            </p>
+          </Panel>
 
           <Panel title="🌐 Odkud lidé chodí a co pak udělají" note="Zdroj první stránky dne">
             <ConvTable rows={convRows(t.sources)} label={sourceLabel} />
@@ -264,7 +304,7 @@ export function TrafficDashboard() {
             <Panel title="📱 Zařízení a jazyk webu">
               <ShareList rows={shares(t.devices, (k) => DEVICE[k] ?? k)} />
               <div className="h-4" />
-              <ShareList rows={shares(t.langs, (k) => (k === 'cs' ? 'Česká verze webu' : k === 'en' ? 'Anglická verze webu' : k))} />
+              <ShareList rows={shares(t.langs, (k) => (k === 'cs' ? 'Česká verze webu' : k === 'en' ? 'Anglická verze webu' : k === 'pt-br' ? 'Brazilská portugalština' : languageName(k)))} />
             </Panel>
             <Panel title="🗣️ Jazyk prohlížeče" note="Jakou řečí mluví návštěvníci">
               <ShareList rows={shares(t.blangs, languageName)} />

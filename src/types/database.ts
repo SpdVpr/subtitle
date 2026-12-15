@@ -71,8 +71,13 @@ export interface CreditTransaction {
 
 // Translation Job
 export interface TranslationJob {
+  publicTitle?: string
+  translationModel?: 'standard' | 'premium'
   id: string
   userId: string
+  targetVariant?: string
+  paymentKind?: 'free' | 'credits'
+  creditsCharged?: number
   type: 'single' | 'batch'
   status: 'pending' | 'processing' | 'completed' | 'failed' | 'cancelled'
   

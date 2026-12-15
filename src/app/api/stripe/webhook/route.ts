@@ -14,6 +14,8 @@ export async function POST(req: NextRequest) {
     )
   }
 
+  if (!stripe) return NextResponse.json({ error: 'Payment service unavailable' }, { status: 503 })
+
   let event: Stripe.Event
 
   try {

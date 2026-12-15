@@ -2,51 +2,67 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Preserve the reading direction of file names, codes and timelines in RTL UI. */
+[dir="rtl"] :is(input[type="email"],input[type="url"],input[type="number"],code,pre,.font-mono) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+[dir="rtl"] :is(textarea,input[type="search"],input[type="text"]) { unicode-bidi: plaintext; }
+[dir="rtl"] .text-left { text-align: start; }
+[dir="rtl"] .text-right { text-align: end; }
+[dir="rtl"] :is(.lucide-arrow-right,.lucide-arrow-left,.lucide-chevron-right) { transform: scaleX(-1); }
+[dir="rtl"] :is(.tracking-tight,.tracking-wide,.tracking-wider) { letter-spacing: normal; }
+[dir="rtl"] :is(h1,h2,h3) { line-height: 1.4; }
+:is([lang="ar"],[lang="es"],[lang="fr"],[lang="pt-BR"],[lang="id"]) main :is(button,a).whitespace-nowrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  height: auto;
+  min-height: 2.5rem;
+}
+
 @layer base {
   :root {
-    /* Light mode - original colors */
-    --background: 0 0% 100%;
-    --foreground: 222.2 84% 4.9%;
+    --background: 42 46% 97%;
+    --foreground: 198 65% 12%;
     --card: 0 0% 100%;
-    --card-foreground: 222.2 84% 4.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 222.2 84% 4.9%;
-    --primary: 221.2 83.2% 53.3%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 40% 96%;
-    --secondary-foreground: 222.2 84% 4.9%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215.4 16.3% 46.9%;
-    --accent: 210 40% 96%;
-    --accent-foreground: 222.2 84% 4.9%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 214.3 31.8% 91.4%;
-    --input: 214.3 31.8% 91.4%;
-    --ring: 221.2 83.2% 53.3%;
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --primary: 8 79% 45%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 216 15% 94%;
+    --secondary-foreground: var(--foreground);
+    --muted: 34 23% 94%;
+    --muted-foreground: 202 14% 37%;
+    --accent: 20 30% 94%;
+    --accent-foreground: var(--foreground);
+    --destructive: 354 70% 43%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 37 15% 85%;
+    --input: 215 13% 82%;
+    --ring: 9 75% 47%;
   }
 
   .dark {
-    /* Dark mode - comfortable dark colors, much lighter and more pleasant */
-    --background: 220 13% 15%;
-    --foreground: 220 9% 82%;
-    --card: 220 13% 20%;
-    --card-foreground: 220 9% 82%;
-    --popover: 220 13% 22%;
-    --popover-foreground: 220 9% 82%;
-    --primary: 217 91% 58%;
-    --primary-foreground: 220 13% 15%;
-    --secondary: 220 13% 25%;
-    --secondary-foreground: 220 9% 82%;
-    --muted: 220 13% 25%;
-    --muted-foreground: 220 9% 62%;
-    --accent: 220 13% 28%;
-    --accent-foreground: 220 9% 82%;
-    --destructive: 0 63% 31%;
-    --destructive-foreground: 220 9% 82%;
-    --border: 220 13% 30%;
-    --input: 220 13% 26%;
-    --ring: 217 91% 58%;
+    --background: 215 25% 9%;
+    --foreground: 36 22% 96%;
+    --card: 215 21% 13%;
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --primary: 11 100% 69%;
+    --primary-foreground: 215 25% 9%;
+    --secondary: 214 16% 20%;
+    --secondary-foreground: var(--foreground);
+    --muted: 214 16% 18%;
+    --muted-foreground: 216 14% 71%;
+    --accent: 216 14% 22%;
+    --accent-foreground: var(--foreground);
+    --destructive: 356 88% 73%;
+    --destructive-foreground: 0 0% 9%;
+    --border: 217 15% 24%;
+    --input: 217 15% 33%;
+    --ring: 11 100% 69%;
   }
 }
 
@@ -263,29 +279,6 @@
 /* Smooth scroll behavior */
 html {
   scroll-behavior: smooth;
-}
-
-/* Custom scrollbar for modern design */
-::-webkit-scrollbar {
-  width: 12px;
-}
-
-::-webkit-scrollbar-track {
-  background: #f1f1f1;
-}
-
-::-webkit-scrollbar-thumb {
-  background: linear-gradient(to bottom, #667eea, #764ba2);
-  border-radius: 6px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: linear-gradient(to bottom, #5568d3, #63408b);
-}
-
-/* Dark mode scrollbar */
-.dark ::-webkit-scrollbar-track {
-  background: #1a1a1a;
 }
 
 /* Reduced motion support */

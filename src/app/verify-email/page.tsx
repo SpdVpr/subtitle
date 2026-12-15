@@ -1,5 +1,5 @@
 'use client'
-
+import { useSite } from '@/i18n/client'
 
 import { useState, useEffect, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
@@ -19,6 +19,8 @@ import {
 } from 'lucide-react'
 
 function VerifyEmailPageInner() {
+  const { tr, localPath } = useSite()
+
   const { user, sendVerificationEmail, refreshEmailVerification } = useAuth()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -29,12 +31,12 @@ function VerifyEmailPageInner() {
 
   const finishVerified = (uid: string) => {
     setStatus('success')
-    setMessage('Your email has been verified successfully!')
+    setMessage(tr("Your email has been verified successfully!"))
     import('@/lib/database').then(({ UserService }) =>
       UserService.updateUser(uid, { emailVerified: true } as any)
     ).catch(console.warn)
     setTimeout(() => {
-      window.location.href = safeInternalRedirect(searchParams.get('redirect'), '/translate')
+      window.location.href = localPath(safeInternalRedirect(searchParams.get('redirect'), '/translate'))
     }, 800)
   }
 
@@ -51,7 +53,7 @@ function VerifyEmailPageInner() {
         finishVerified(user.uid)
       } else {
         setStatus('pending')
-        setMessage('Check your email for a verification link')
+        setMessage(tr("Check your email for a verification link"))
       }
     }
   }, [searchParams, user])
@@ -87,7 +89,7 @@ function VerifyEmailPageInner() {
         analytics.emailVerified('email_link_other_tab')
         finishVerified(user.uid)
       } else {
-        setMessage('Not verified yet. Open the link in the email we sent, then come back to this tab.')
+        setMessage(tr("Not verified yet. Open the link in the email we sent, then come back to this tab."))
       }
     } finally {
       setIsChecking(false)
@@ -98,12 +100,12 @@ function VerifyEmailPageInner() {
     try {
       await EmailVerificationService.verifyEmail(actionCode)
       setStatus('success')
-      setMessage('Your email has been verified successfully!')
+      setMessage(tr("Your email has been verified successfully!"))
       analytics.emailVerified('email_link')
 
       // Redirect after 2 seconds with better UX
       setTimeout(() => {
-        const redirectUrl = safeInternalRedirect(continueUrl || searchParams.get('redirect'), '/translate')
+        const redirectUrl = safeInternalRedirect(continueUrl || searchParams.get('redirect'), localPath('/translate'))
         console.log('Redirecting to:', redirectUrl)
 
         // Try multiple redirect methods for better compatibility
@@ -118,7 +120,7 @@ function VerifyEmailPageInner() {
       }, 2000)
     } catch (error) {
       setStatus('error')
-      setMessage(error instanceof Error ? error.message : 'Failed to verify email')
+      setMessage(error instanceof Error ? error.message : tr("Failed to verify email"))
     }
   }
 
@@ -127,10 +129,10 @@ function VerifyEmailPageInner() {
 
     setIsResending(true)
     try {
-      await sendVerificationEmail(safeInternalRedirect(searchParams.get('redirect'), '/translate'))
-      setMessage('Verification email sent! Check your inbox.')
+      await sendVerificationEmail(localPath(safeInternalRedirect(searchParams.get('redirect'), '/translate')))
+      setMessage(tr("Verification email sent! Check your inbox."))
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Failed to send verification email')
+      setMessage(error instanceof Error ? error.message : tr("Failed to send verification email"))
     } finally {
       setIsResending(false)
     }
@@ -170,17 +172,17 @@ function VerifyEmailPageInner() {
         </Head>
       )}
       <div className="py-8">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-md">
+        <div className="sb-verify container mx-auto px-4 sm:px-6 lg:px-8 max-w-lg">
         <Card>
           <CardHeader className="text-center">
             <div className="flex justify-center mb-4">
               {getStatusIcon()}
             </div>
             <CardTitle className="text-2xl">
-              {status === 'success' && 'Email Verified!'}
-              {status === 'error' && 'Verification Failed'}
-              {status === 'loading' && 'Verifying Email...'}
-              {status === 'pending' && 'Verify Your Email'}
+              {status === 'success' && tr("Email Verified!")}
+              {status === 'error' && tr("Verification Failed")}
+              {status === 'loading' && tr("Verifying Email...")}
+              {status === 'pending' && tr("Verify Your Email")}
             </CardTitle>
             <CardDescription className={getStatusColor()}>
               {message}
@@ -192,7 +194,7 @@ function VerifyEmailPageInner() {
               <div className="space-y-4">
                 <div className="text-center">
                   <p className="text-sm text-gray-600 dark:text-muted-foreground mb-4">
-                    We sent a verification link to:
+                    {tr("We sent a verification link to:")}
                   </p>
                   <p className="font-medium text-gray-900 dark:text-foreground">{user.email}</p>
                 </div>
@@ -205,22 +207,22 @@ function VerifyEmailPageInner() {
                   {isChecking ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Checking...
+                      {tr("Checking...")}
                     </>
                   ) : (
                     <>
                       <CheckCircle className="h-4 w-4 mr-2" />
-                      I&apos;ve verified my email, continue
+                      {tr("I've verified my email, continue")}
                     </>
                   )}
                 </Button>
                 <p className="text-xs text-center text-gray-500 dark:text-muted-foreground">
-                  This page continues automatically once your email is verified.
+                  {tr("This page continues automatically once your email is verified.")}
                 </p>
 
                 <div className="text-center">
                   <p className="text-sm text-gray-600 dark:text-muted-foreground mb-4">
-                    Didn't receive the email? Check your spam folder or request a new one.
+                    {tr("Didn't receive the email? Check your spam folder or request a new one.")}
                   </p>
                   
                   <Button 
@@ -232,12 +234,12 @@ function VerifyEmailPageInner() {
                     {isResending ? (
                       <>
                         <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        Sending...
+                        {tr("Sending...")}
                       </>
                     ) : (
                       <>
                         <Mail className="h-4 w-4 mr-2" />
-                        Resend Verification Email
+                        {tr("Resend Verification Email")}
                       </>
                     )}
                   </Button>
@@ -248,11 +250,11 @@ function VerifyEmailPageInner() {
             {status === 'success' && (
               <div className="text-center">
                 <p className="text-sm text-gray-600 dark:text-muted-foreground mb-4">
-                  Taking you back to your translation...
+                  {tr("Taking you back to your translation...")}
                 </p>
                 <Button
                   onClick={() => {
-                    const redirectUrl = safeInternalRedirect(searchParams.get('redirect'), '/translate')
+                    const redirectUrl = safeInternalRedirect(searchParams.get('redirect'), localPath('/translate'))
                     if (window.opener) {
                       window.opener.location.href = redirectUrl
                       window.close()
@@ -262,7 +264,7 @@ function VerifyEmailPageInner() {
                   }}
                   className="w-full"
                 >
-                  Continue now
+                  {tr("Continue now")}
                 </Button>
               </div>
             )}
@@ -271,7 +273,7 @@ function VerifyEmailPageInner() {
               <div className="space-y-4">
                 <div className="text-center">
                   <p className="text-sm text-gray-600 dark:text-muted-foreground mb-4">
-                    The verification link may be expired or invalid.
+                    {tr("The verification link may be expired or invalid.")}
                   </p>
                 </div>
                 
@@ -284,12 +286,12 @@ function VerifyEmailPageInner() {
                     {isResending ? (
                       <>
                         <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        Sending...
+                        {tr("Sending...")}
                       </>
                     ) : (
                       <>
                         <Mail className="h-4 w-4 mr-2" />
-                        Send New Verification Email
+                        {tr("Send New Verification Email")}
                       </>
                     )}
                   </Button>
@@ -297,11 +299,11 @@ function VerifyEmailPageInner() {
                 
                 <Button 
                   variant="outline" 
-                  onClick={() => router.push('/dashboard')}
+                  onClick={() => router.push(localPath('/dashboard'))}
                   className="w-full"
                 >
                   <ArrowLeft className="h-4 w-4 mr-2" />
-                  Back to Dashboard
+                  {tr("Back to Dashboard")}
                 </Button>
               </div>
             )}
@@ -309,10 +311,10 @@ function VerifyEmailPageInner() {
             {!user && status === 'pending' && (
               <div className="text-center">
                 <p className="text-sm text-gray-600 mb-4">
-                  Please log in to verify your email address.
+                  {tr("Please log in to verify your email address.")}
                 </p>
-                <Button onClick={() => router.push('/login')} className="w-full">
-                  Log In
+                <Button onClick={() => router.push(localPath('/login'))} className="w-full">
+                  {tr("Log In")}
                 </Button>
               </div>
             )}

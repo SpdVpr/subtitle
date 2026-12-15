@@ -2,189 +2,49 @@
 
 import { useState, useCallback } from 'react'
 
-export interface TranslationProgress {
-  stage: 'initializing' | 'analyzing' | 'researching' | 'analyzing_content' | 'translating' | 'finalizing' | 'completed' | 'error'
-  progress: number
-  details?: string
-  isActive: boolean
+type Phase = 'initializing' | 'analyzing' | 'researching' | 'analyzing_content' | 'translating' | 'finalizing' | 'completed' | 'error'
+export type TranslationProgress = {
+  stage: Phase; progress: number; details?: string; isActive: boolean
+  context?: { title?: string; setting?: string; style?: string; characters?: string[]; fallback?: boolean }
+  terms?: string[]
 }
 
-export interface TranslationStage {
-  key: TranslationProgress['stage']
-  label: string
-  description: string
-  icon: string
-}
-
-export const TRANSLATION_STAGES: TranslationStage[] = [
-  {
-    key: 'initializing',
-    label: 'Initializing',
-    description: 'Starting translation process',
-    icon: '🚀'
-  },
-  {
-    key: 'analyzing',
-    label: 'Analyzing File',
-    description: 'Extracting show information from filename',
-    icon: '📁'
-  },
-  {
-    key: 'researching',
-    label: 'Researching Content',
-    description: 'Gathering contextual information about the show',
-    icon: '🔍'
-  },
-  {
-    key: 'analyzing_content',
-    label: 'Analyzing Subtitles',
-    description: 'Analyzing subtitle content and themes',
-    icon: '📊'
-  },
-  {
-    key: 'translating',
-    label: 'Translating',
-    description: 'Translating with contextual awareness',
-    icon: '🌐'
-  },
-  {
-    key: 'finalizing',
-    label: 'Finalizing',
-    description: 'Quality checks and final processing',
-    icon: '✨'
-  },
-  {
-    key: 'completed',
-    label: 'Completed',
-    description: 'Translation completed successfully',
-    icon: '✅'
-  },
-  {
-    key: 'error',
-    label: 'Error',
-    description: 'Translation failed',
-    icon: '❌'
+// The server can deliver several events in the same read. Apply every
+// transition in order, and keep metadata private to this translation tab.
+export function nextProgress(previous: TranslationProgress, stage: Phase, value: number, details?: string): TranslationProgress {
+  const state: TranslationProgress = {
+    ...(stage === 'initializing' ? {} : previous),
+    stage, progress: value, isActive: stage !== 'completed' && stage !== 'error',
+    details: stage === 'error' ? details : undefined,
   }
-]
+  if (!details || !['researching', 'analyzing_content'].includes(stage)) return state
+  const json = details.match(/\x60\x60\x60json\s*([\s\S]*?)\s*\x60\x60\x60/)?.[1]
+  if (!json) return state
+  try {
+    const data = JSON.parse(json)
+    if (stage === 'researching') {
+      state.context = { title: data.title, style: data.style, setting: data.setting, characters: data.characters, fallback: data.fallback }
+    } else state.terms = data.culturalElementsFound
+  } catch { /* Optional display information must not fail the job. */ }
+  return state
+}
 
 export function useTranslationProgress() {
-  const [progress, setProgress] = useState<TranslationProgress>({
-    stage: 'initializing',
-    progress: 0,
-    isActive: false
-  })
-
+  const [progress, setProgress] = useState<TranslationProgress>({ stage: 'initializing', progress: 0, isActive: false })
   const startProgress = useCallback(() => {
-    console.log('🚀 useTranslationProgress.startProgress called - CLEARING ALL DATA')
-
-    // Clear all stored reasoning data from localStorage IMMEDIATELY
-    const stages = ['analyzing', 'researching', 'analyzing_content', 'translating', 'finalizing']
-    stages.forEach(stage => {
-      try {
-        localStorage.removeItem(`translation-reasoning-${stage}`)
-        console.log(`🗑️ STARTUP: Cleared localStorage data for stage: ${stage}`)
-      } catch (error) {
-        console.error(`Failed to clear localStorage for ${stage}:`, error)
-      }
-    })
-
-    setProgress({
-      stage: 'initializing',
-      progress: 0,
-      details: 'Starting translation...',
-      isActive: true
-    })
+    setProgress({ stage: 'initializing', progress: 0, isActive: true })
   }, [])
-
-  const updateProgress = useCallback((stage: TranslationProgress['stage'], progressValue: number, details?: string) => {
-    // Debounce progress updates to prevent spam
-    const now = Date.now()
-    if (now - (updateProgress._lastUpdate || 0) < 200) {
-      return // Skip updates that are too frequent
-    }
-    updateProgress._lastUpdate = now
-
-    // Only log significant progress changes
-    if (!updateProgress._lastStage || updateProgress._lastStage !== stage || Math.abs(progressValue - (updateProgress._lastProgress || 0)) > 5) {
-      console.log('🎯 useTranslationProgress.updateProgress called:', { stage, progressValue })
-      updateProgress._lastStage = stage
-      updateProgress._lastProgress = progressValue
-    }
-
-    // Store JSON data in localStorage for persistence (but only for important stages)
-    if (details && (stage === 'analyzing' || stage === 'researching' || stage === 'analyzing_content')) {
-      const hasJsonData = details.includes('```json') || details.includes('```\n{') || details.includes('```\n  {')
-      if (hasJsonData) {
-        try {
-          localStorage.setItem(`translation-reasoning-${stage}`, details)
-        } catch (error) {
-          console.error('Failed to store JSON data:', error)
-        }
-      }
-    }
-
-    setProgress({
-      stage,
-      progress: progressValue,
-      details: stage === 'translating' ? undefined : details, // Don't store details for translating stage
-      isActive: stage !== 'completed' && stage !== 'error'
-    })
+  const updateProgress = useCallback((stage: Phase, value: number, details?: string) => {
+    setProgress(old => nextProgress(old, stage, value, details))
   }, [])
-
   const completeProgress = useCallback(() => {
-    try {
-      setProgress({
-        stage: 'completed',
-        progress: 100,
-        details: 'Translation completed successfully!',
-        isActive: false
-      })
-    } catch (error) {
-      console.error('completeProgress error:', error)
-    }
+    setProgress(old => nextProgress(old, 'completed', 100))
   }, [])
-
   const errorProgress = useCallback((error: string) => {
-    setProgress({
-      stage: 'error',
-      progress: 0,
-      details: error,
-      isActive: false
-    })
+    setProgress({ stage: 'error', progress: 0, isActive: false, details: error })
   }, [])
-
   const resetProgress = useCallback(() => {
-    // Clear all stored reasoning data from localStorage
-    const stages = ['analyzing', 'researching', 'analyzing_content', 'translating', 'finalizing']
-    stages.forEach(stage => {
-      try {
-        localStorage.removeItem(`translation-reasoning-${stage}`)
-        console.log(`🗑️ Cleared localStorage data for stage: ${stage}`)
-      } catch (error) {
-        console.error(`Failed to clear localStorage for ${stage}:`, error)
-      }
-    })
-
-    setProgress({
-      stage: 'initializing',
-      progress: 0,
-      isActive: false
-    })
+    setProgress({ stage: 'initializing', progress: 0, isActive: false })
   }, [])
-
-  const getCurrentStage = useCallback(() => {
-    return TRANSLATION_STAGES.find(stage => stage.key === progress.stage) || TRANSLATION_STAGES[0]
-  }, [progress.stage])
-
-  return {
-    progress,
-    startProgress,
-    updateProgress,
-    completeProgress,
-    errorProgress,
-    resetProgress,
-    getCurrentStage,
-    stages: TRANSLATION_STAGES,
-    setProgress
-  }
+  return { progress, startProgress, updateProgress, completeProgress, errorProgress, resetProgress }
 }

@@ -102,7 +102,7 @@ export default function CzechContactPage() {
               </CardHeader>
               <CardContent>
                 <Button variant="outline" className="w-full" asChild>
-                  <Link href="/faq">Zobrazit FAQ</Link>
+                  <Link href="/cs/pricing#faq">Zobrazit FAQ</Link>
                 </Button>
               </CardContent>
             </Card>

@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/hooks/useAuth'
@@ -32,6 +33,8 @@ interface FeedbackItem {
 }
 
 export default function MyFeedbackPage() {
+  const { tr, localPath } = useSite()
+
   const { user, loading: authLoading } = useAuth()
   const [feedback, setFeedback] = useState<FeedbackItem[]>([])
   const [isLoading, setIsLoading] = useState(true)
@@ -51,7 +54,7 @@ export default function MyFeedbackPage() {
       setFeedback(data.feedback || [])
     } catch (error) {
       console.error('Failed to load feedback:', error)
-      toast.error('Failed to load feedback')
+      toast.error(tr("Failed to load feedback"))
     } finally {
       setIsLoading(false)
     }
@@ -105,7 +108,7 @@ export default function MyFeedbackPage() {
         <div className="container mx-auto px-4 py-12 max-w-4xl">
           <div className="text-center py-12">
             <RefreshCw className="h-8 w-8 animate-spin mx-auto mb-4 text-muted-foreground" />
-            <p className="text-muted-foreground">Loading...</p>
+            <p className="text-muted-foreground">{tr("Loading...")}</p>
           </div>
         </div>
       </div>
@@ -118,14 +121,14 @@ export default function MyFeedbackPage() {
         <div className="container mx-auto px-4 py-12 max-w-4xl">
           <Card>
             <CardHeader>
-              <CardTitle>Login Required</CardTitle>
+              <CardTitle>{tr("Login Required")}</CardTitle>
               <CardDescription>
-                You need to be logged in to view your feedback.
+                {tr("You need to be logged in to view your feedback.")}
               </CardDescription>
             </CardHeader>
             <CardContent>
               <Button asChild>
-                <Link href="/login">Sign In</Link>
+                <Link href={localPath("/login")}>{tr("Sign In")}</Link>
               </Button>
             </CardContent>
           </Card>
@@ -138,9 +141,9 @@ export default function MyFeedbackPage() {
     <div className="min-h-screen bg-background">
       <div className="container mx-auto px-4 py-12 max-w-4xl">
         <Button variant="ghost" asChild className="mb-4">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href={localPath("/")} className="flex items-center gap-2">
             <ArrowLeft className="h-4 w-4" />
-            Back to Home
+            {tr("Back to Home")}
           </Link>
         </Button>
 
@@ -150,10 +153,10 @@ export default function MyFeedbackPage() {
               <div>
                 <CardTitle className="flex items-center gap-2">
                   <MessageSquare className="h-6 w-6" />
-                  My Feedback
+                  {tr("My Feedback")}
                 </CardTitle>
                 <CardDescription>
-                  View your submitted feedback and responses from our team
+                  {tr("View your submitted feedback and responses from our team")}
                 </CardDescription>
               </div>
               <Button
@@ -163,7 +166,7 @@ export default function MyFeedbackPage() {
                 disabled={isLoading}
               >
                 <RefreshCw className={`h-4 w-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
-                Refresh
+                {tr("Refresh")}
               </Button>
             </div>
           </CardHeader>
@@ -171,12 +174,12 @@ export default function MyFeedbackPage() {
             {feedback.length === 0 ? (
               <div className="text-center py-12">
                 <MessageSquare className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-                <p className="text-lg font-medium mb-2">No feedback yet</p>
+                <p className="text-lg font-medium mb-2">{tr("No feedback yet")}</p>
                 <p className="text-muted-foreground mb-4">
-                  You haven't submitted any feedback yet
+                  {tr("You haven't submitted any feedback yet")}
                 </p>
                 <Button asChild>
-                  <Link href="/feedback">Submit Feedback</Link>
+                  <Link href={localPath("/feedback")}>{tr("Submit Feedback")}</Link>
                 </Button>
               </div>
             ) : (
@@ -200,7 +203,7 @@ export default function MyFeedbackPage() {
 
                         {/* Your feedback */}
                         <div>
-                          <p className="text-xs font-medium text-muted-foreground mb-1">Your message:</p>
+                          <p className="text-xs font-medium text-muted-foreground mb-1">{tr("Your message:")}</p>
                           <div className="bg-muted/50 p-3 rounded-lg">
                             <p className="text-sm whitespace-pre-wrap">{item.feedback}</p>
                           </div>
@@ -212,7 +215,7 @@ export default function MyFeedbackPage() {
                             <div className="flex items-center gap-2 mb-2">
                               <Reply className="h-4 w-4 text-purple-600" />
                               <span className="text-xs font-medium text-purple-600">
-                                {item.adminName || 'Team'} replied
+                                {item.adminName || tr("Team")} {tr("replied")}
                               </span>
                               {item.repliedAt && (
                                 <span className="text-xs text-muted-foreground">
@@ -229,7 +232,7 @@ export default function MyFeedbackPage() {
                           <div className="border-l-2 border-purple-500 pl-3 py-2 bg-purple-50 dark:bg-purple-950/20 rounded">
                             <div className="flex items-center gap-2 mb-2">
                               <Reply className="h-4 w-4 text-purple-600" />
-                              <span className="text-xs font-medium text-purple-600">Team Response</span>
+                              <span className="text-xs font-medium text-purple-600">{tr("Team Response")}</span>
                               <span className="text-xs text-muted-foreground">
                                 {formatDate(item.adminResponse.respondedAt)}
                               </span>
@@ -241,7 +244,7 @@ export default function MyFeedbackPage() {
                         {/* Waiting for response */}
                         {!item.adminReply && !item.adminResponse && item.status !== 'resolved' && (
                           <div className="text-xs text-muted-foreground italic">
-                            ⏳ Waiting for response from our team...
+                            {tr("⏳ Waiting for response from our team...")}
                           </div>
                         )}
                       </div>
@@ -259,10 +262,9 @@ export default function MyFeedbackPage() {
             <div className="flex items-start gap-3">
               <MessageSquare className="h-5 w-5 text-blue-600 mt-0.5" />
               <div className="text-sm">
-                <p className="font-medium mb-1">💡 Tip</p>
+                <p className="font-medium mb-1">{tr("💡 Tip")}</p>
                 <p className="text-muted-foreground">
-                  When you're logged in, we can respond to your feedback. 
-                  You'll see responses here on this page.
+                  {tr("When you're logged in, we can respond to your feedback. You'll see responses here on this page.")}
                 </p>
               </div>
             </div>

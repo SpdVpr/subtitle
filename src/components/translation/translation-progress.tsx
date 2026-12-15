@@ -27,8 +27,8 @@ export function TranslationProgress({ result }: TranslationProgressProps) {
   const getStatusText = () => {
     switch (result.status) {
       case 'processing':
-        if (result.progress < 20) return 'Processing subtitle file...'
-        if (result.progress < 90) {
+        if ((result.progress ?? 0) < 20) return 'Processing subtitle file...'
+        if ((result.progress ?? 0) < 90) {
           // Show appropriate service name
           if (result.aiService === 'premium') {
             return 'Translating with Premium Context AI...'
@@ -83,7 +83,7 @@ export function TranslationProgress({ result }: TranslationProgressProps) {
           </div>
           <div>
             <span className="font-medium">Target Language:</span>
-            <p className="text-gray-600">{result.targetLanguage.toUpperCase()}</p>
+            <p className="text-gray-600">{result.targetLanguage?.toUpperCase() ?? '—'}</p>
           </div>
           <div>
             <span className="font-medium">AI Service:</span>
@@ -111,10 +111,10 @@ export function TranslationProgress({ result }: TranslationProgressProps) {
             <div className="text-sm text-green-600">
               ✓ Translation completed with intelligent timing adjustment
             </div>
-            <div className="text-xs text-blue-600">
+            {result.targetLanguage && <div className="text-xs text-blue-600">
               Timing optimized for {getLanguageCharacteristics(result.targetLanguage).name}
               (reading speed: {getLanguageCharacteristics(result.targetLanguage).readingSpeed} WPM)
-            </div>
+            </div>}
           </div>
         )}
       </CardContent>

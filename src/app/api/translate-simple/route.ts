@@ -1,3 +1,7 @@
+import { openSeries } from '@/lib/series-store'
+import { measureTranslation } from '@/lib/ai-usage-server'
+import { targetVariantFor, translatedName } from '@/lib/translation-variants'
+import { reviewTranslation } from '@/lib/translation-review'
 import { NextRequest, NextResponse } from 'next/server'
 import { SubtitleProcessor } from '@/lib/subtitle-processor'
 import { PremiumTranslationService } from '@/lib/premium-translation-service'
@@ -29,9 +33,16 @@ export async function POST(request: NextRequest) {
     userId = authUser.uid
 
     const formData = await request.formData()
+    const title = formData.get('publicTitle')
+    const publicTitle = typeof title === 'string' ? title.trim().slice(0, 120) : ''
     const file = formData.get('file') as File | null
     const targetLanguage = (formData.get('targetLanguage') as string) || 'cs'
     const sourceLanguage = (formData.get('sourceLanguage') as string) || 'auto'
+    const requestedVariant = formData.get('targetVariant')
+    const targetVariant = targetVariantFor(targetLanguage, requestedVariant)
+    if (requestedVariant && !targetVariant) {
+      return NextResponse.json({ error: 'Invalid language variant.' }, { status: 400 })
+    }
     const model: TranslationModel = formData.get('translationModel') === 'premium' ? 'premium' : 'standard'
     if (!file) return NextResponse.json({ error: 'No file uploaded' }, { status: 400 })
     fileName = file.name
@@ -43,6 +54,8 @@ export async function POST(request: NextRequest) {
 
     try {
       reservation = await reserveTranslationPayment({
+        attempt: formData.get('attempt'),
+        maxCredits: formData.get('maxCredits') === '0' ? 0 : undefined,
         userId,
         subtitleCount: entries.length,
         model,
@@ -57,26 +70,36 @@ export async function POST(request: NextRequest) {
     }
 
     const startTime = Date.now()
-    const translator = new PremiumTranslationService(model)
+    const operation = measureTranslation(model)
+    operation.kind = reservation.kind
+    const translator = new PremiumTranslationService(model, operation.meter)
+    const series = await openSeries(userId, publicTitle || file.name, targetVariant || targetLanguage,
+      formData.get('seriesId'), formData.get('seriesContext') !== 'off', entries)
     const translatedEntries = await translator.translateSubtitles(
       entries,
-      targetLanguage,
+      targetVariant || targetLanguage,
       sourceLanguage || 'en',
-      file.name,
-      () => undefined
+      publicTitle || file.name,
+      undefined, series
     )
-    const translatedContent = SubtitleProcessor.generateSRT(translatedEntries, targetLanguage)
-    const translatedFileName = file.name.replace(/\.[^.]+$/, `_${targetLanguage}.srt`)
+    operation.completed = true
+    const translatedContent = SubtitleProcessor.generateSRT(translatedEntries, targetVariant || targetLanguage)
+    const translatedFileName = translatedName(file.name, targetLanguage, targetVariant)
 
     const { TranslationJobService, UserService } = await import('@/lib/database-admin')
     const jobId = await TranslationJobService.createJob({
       userId,
       type: 'single',
       status: 'completed',
+      ...(publicTitle ? { publicTitle } : {}),
+      translationModel: model,
+      paymentKind: reservation.kind,
+      creditsCharged: reservation.creditsCharged,
       originalFileName: file.name,
       originalFileSize: file.size,
       sourceLanguage: sourceLanguage || undefined,
       targetLanguage,
+      ...(targetVariant ? { targetVariant } : {}),
       aiService: 'google',
       translatedFileName,
       translatedContent,
@@ -84,17 +107,21 @@ export async function POST(request: NextRequest) {
       characterCount: translatedContent.length,
       processingTimeMs: Date.now() - startTime,
       completedAt: new Date() as any,
-    })
+    }, reservation.jobId)
     await UserService.updateUsage(userId, { translationsUsed: 1, lastActive: new Date() })
     if (reservation.kind === 'free' && reservation.claimId) {
       await completeFreeTranslation(userId, reservation.claimId)
     }
 
+    const seriesContext = await series?.save(translator.contribution)
     return NextResponse.json({
-      type: 'result',
+      type: 'result', seriesContext,
       status: 'completed',
       translatedContent,
       translatedFileName,
+      targetLanguage, targetVariant,
+      contextFallback: translator.contextFallback,
+      review: reviewTranslation(entries, translatedEntries),
       subtitleCount: entries.length,
       creditsUsed: reservation.creditsCharged,
       paymentKind: reservation.kind,
@@ -111,6 +138,13 @@ export async function POST(request: NextRequest) {
       }
     } catch (refundError) {
       console.error('Failed to release/refund fallback translation:', refundError)
+    }
+    if (reservation?.jobId) {
+      // A reconnect must learn that the fallback ended, even when it failed.
+      const { getAdminDb } = await import('@/lib/firebase-admin')
+      await getAdminDb().collection('translation_jobs').doc(reservation.jobId).create({
+        userId, status: 'failed', type: 'single', originalFileName: fileName, createdAt: new Date(),
+      }).catch(() => undefined)
     }
     console.error('Simple translation failed:', error)
     return NextResponse.json({ error: 'Translation failed. Your payment reservation was released.' }, { status: 500 })

@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
@@ -29,6 +30,8 @@ interface ContactFormProps {
 }
 
 export function ContactForm({ className }: ContactFormProps) {
+  const { tr } = useSite()
+
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitStatus, setSubmitStatus] = useState<'idle' | 'success' | 'error'>('idle')
 
@@ -59,12 +62,12 @@ export function ContactForm({ className }: ContactFormProps) {
       }
 
       setSubmitStatus('success')
-      toast.success('Message sent successfully! We\'ll get back to you soon.')
+      toast.success(tr("Message sent successfully! We'll get back to you soon."))
       reset()
     } catch (error) {
       console.error('Contact form error:', error)
       setSubmitStatus('error')
-      toast.error('Failed to send message. Please try again.')
+      toast.error(tr("Failed to send message. Please try again."))
     } finally {
       setIsSubmitting(false)
     }
@@ -83,10 +86,10 @@ export function ContactForm({ className }: ContactFormProps) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Mail className="h-5 w-5 text-primary" />
-          Contact Us
+          {tr("Contact Us")}
         </CardTitle>
         <CardDescription>
-          Send us a message and we'll respond as soon as possible. We typically reply within 24 hours.
+          {tr("Send us a message and we'll respond as soon as possible. We typically reply within 24 hours.")}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -94,7 +97,7 @@ export function ContactForm({ className }: ContactFormProps) {
           <Alert className="mb-6 border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-950/30">
             <CheckCircle className="h-4 w-4 text-green-600 dark:text-green-400" />
             <AlertDescription className="text-green-800 dark:text-green-200">
-              Your message has been sent successfully! We'll get back to you within 24 hours.
+              {tr("Your message has been sent successfully! We'll get back to you within 24 hours.")}
             </AlertDescription>
           </Alert>
         )}
@@ -114,12 +117,12 @@ export function ContactForm({ className }: ContactFormProps) {
             <div className="space-y-2">
               <label htmlFor="name" className="text-sm font-medium flex items-center gap-2">
                 <User className="h-4 w-4" />
-                Full Name
+                {tr("Full Name")}
               </label>
               <Input
                 id="name"
                 type="text"
-                placeholder="Enter your full name"
+                placeholder={tr("Enter your full name")}
                 {...register('name')}
                 disabled={isSubmitting}
                 className={errors.name ? 'border-red-500' : ''}
@@ -132,12 +135,12 @@ export function ContactForm({ className }: ContactFormProps) {
             <div className="space-y-2">
               <label htmlFor="email" className="text-sm font-medium flex items-center gap-2">
                 <Mail className="h-4 w-4" />
-                Email Address
+                {tr("Email Address")}
               </label>
               <Input
                 id="email"
                 type="email"
-                placeholder="Enter your email address"
+                placeholder={tr("Enter your email address")}
                 {...register('email')}
                 disabled={isSubmitting}
                 className={errors.email ? 'border-red-500' : ''}
@@ -151,7 +154,7 @@ export function ContactForm({ className }: ContactFormProps) {
           {/* Category */}
           <div className="space-y-2">
             <label htmlFor="category" className="text-sm font-medium">
-              Category
+              {tr("Category")}
             </label>
             <select
               id="category"
@@ -159,7 +162,7 @@ export function ContactForm({ className }: ContactFormProps) {
               disabled={isSubmitting}
               className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <option value="">Select a category</option>
+              <option value="">{tr("Select a category")}</option>
               {categoryOptions.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -174,12 +177,12 @@ export function ContactForm({ className }: ContactFormProps) {
           {/* Subject */}
           <div className="space-y-2">
             <label htmlFor="subject" className="text-sm font-medium">
-              Subject
+              {tr("Subject")}
             </label>
             <Input
               id="subject"
               type="text"
-              placeholder="Brief description of your inquiry"
+              placeholder={tr("Brief description of your inquiry")}
               {...register('subject')}
               disabled={isSubmitting}
               className={errors.subject ? 'border-red-500' : ''}
@@ -193,11 +196,11 @@ export function ContactForm({ className }: ContactFormProps) {
           <div className="space-y-2">
             <label htmlFor="message" className="text-sm font-medium flex items-center gap-2">
               <MessageSquare className="h-4 w-4" />
-              Message
+              {tr("Message")}
             </label>
             <Textarea
               id="message"
-              placeholder="Please provide details about your inquiry..."
+              placeholder={tr("Please provide details about your inquiry...")}
               rows={6}
               {...register('message')}
               disabled={isSubmitting}
@@ -217,12 +220,12 @@ export function ContactForm({ className }: ContactFormProps) {
             {isSubmitting ? (
               <>
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Sending Message...
+                {tr("Sending Message...")}
               </>
             ) : (
               <>
                 <Send className="h-4 w-4 mr-2" />
-                Send Message
+                {tr("Send Message")}
               </>
             )}
           </Button>
@@ -232,16 +235,16 @@ export function ContactForm({ className }: ContactFormProps) {
         <div className="mt-8 pt-6 border-t border-border">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
             <div>
-              <h4 className="font-medium text-foreground mb-2">Email</h4>
+              <h4 className="font-medium text-foreground mb-2">{tr("Email")}</h4>
               <p className="text-muted-foreground">admin@subtitlebot.com</p>
             </div>
             <div>
-              <h4 className="font-medium text-foreground mb-2">Response Time</h4>
-              <p className="text-muted-foreground">Within 24 hours</p>
+              <h4 className="font-medium text-foreground mb-2">{tr("Response Time")}</h4>
+              <p className="text-muted-foreground">{tr("Within 24 hours")}</p>
             </div>
             <div>
-              <h4 className="font-medium text-foreground mb-2">Business Hours</h4>
-              <p className="text-muted-foreground">Mon-Fri, 9AM-6PM UTC</p>
+              <h4 className="font-medium text-foreground mb-2">{tr("Business Hours")}</h4>
+              <p className="text-muted-foreground">{tr("Mon-Fri, 9AM-6PM UTC")}</p>
             </div>
           </div>
         </div>

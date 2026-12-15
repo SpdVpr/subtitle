@@ -173,43 +173,17 @@ export class SubtitleProcessor {
     let index = 1
     let i = 0
 
-    // Skip header
-    while (i < lines.length && !lines[i].includes('-->')) {
-      i++
-    }
-
+    // Consume every line, including malformed arrows. WebVTT permits mm:ss.mmm.
+    const normalize = (t: string) => (t.length === 9 ? '00:' : '') + t.replace('.', ',')
     while (i < lines.length) {
-      // Find timing line
-      if (lines[i].includes('-->')) {
-        const timeMatch = lines[i].match(/(\d{2}:\d{2}:\d{2}[.,]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[.,]\d{3})/)
-        if (timeMatch) {
-          const startTime = timeMatch[1].replace('.', ',')
-          const endTime = timeMatch[2].replace('.', ',')
-
-          // Collect text lines
-          const textLines = []
-          i++
-          while (i < lines.length && lines[i].trim() !== '' && !lines[i].includes('-->')) {
-            if (lines[i].trim()) {
-              textLines.push(lines[i].trim())
-            }
-            i++
-          }
-
-          if (textLines.length > 0) {
-            entries.push({
-              index,
-              startTime,
-              endTime,
-              text: textLines.join('\n'),
-              originalText: textLines.join('\n')
-            })
-            index++
-          }
-        }
-      } else {
-        i++
+      const match = lines[i++].match(/^\s*((?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3})\s*-->\s*((?:\d{2,}:)?\d{2}:\d{2}[.,]\d{3})(?:\s|$)/)
+      if (!match) continue
+      const textLines = []
+      while (i < lines.length && lines[i].trim() && !lines[i].includes('-->')) {
+        textLines.push(lines[i++].trim())
       }
+      const text = textLines.join('\n')
+      if (text) entries.push({ index: index++, startTime: normalize(match[1]), endTime: normalize(match[2]), text, originalText: text })
     }
 
     return entries
@@ -365,14 +339,15 @@ export class SubtitleProcessor {
       .join('\n')
 
     // Add promotional subtitle at the end if we have entries
-    if (entries.length > 0 && targetLanguage) {
+    if (entries.length > 0 && targetLanguage && entries[entries.length - 1].text !== this.getPromotionalText(targetLanguage)) {
       const lastEntry = entries[entries.length - 1]
       const lastEndTimeMs = this.timeToMilliseconds(lastEntry.endTime)
       const promoStartTime = this.millisecondsToTime(lastEndTimeMs + 2000) // 2 seconds after last subtitle
       const promoEndTime = this.millisecondsToTime(lastEndTimeMs + 7000) // 5 seconds duration
 
       const promoText = this.getPromotionalText(targetLanguage)
-      const promoSubtitle = `\n${entries.length + 1}\n${promoStartTime} --> ${promoEndTime}\n${promoText}\n`
+      const promoIndex = entries.reduce((highest, cue) => Math.max(highest, cue.index), 0) + 1
+      const promoSubtitle = `\n${promoIndex}\n${promoStartTime} --> ${promoEndTime}\n${promoText}\n`
 
       return content + promoSubtitle
     }
@@ -384,6 +359,11 @@ export class SubtitleProcessor {
    * Get promotional text in target language
    */
   static getPromotionalText(targetLanguage: string): string {
+    if (targetLanguage === 'zh-Hant') return '感謝您的支持，字幕由 www.subtitlebot.com 翻譯'
+    if (targetLanguage === 'sr-Cyrl') return 'Хвала на подршци, преведено помоћу www.subtitlebot.com'
+    if (targetLanguage === 'sr-Latn') return 'Hvala na podršci, prevedeno pomoću www.subtitlebot.com'
+    if (targetLanguage === 'apc' || targetLanguage === 'afb') targetLanguage = 'ar'
+    targetLanguage = targetLanguage.split('-')[0]
     const promoTexts: Record<string, string> = {
       'cs': 'Děkujeme za podporu, přeloženo přes www.subtitlebot.com',
       'sk': 'Ďakujeme za podporu, preložené cez www.subtitlebot.com',
@@ -467,7 +447,7 @@ export class SubtitleProcessor {
       .join('\n')
 
     // Add promotional subtitle at the end if we have entries
-    if (entries.length > 0 && targetLanguage) {
+    if (entries.length > 0 && targetLanguage && entries[entries.length - 1].text !== this.getPromotionalText(targetLanguage)) {
       const lastEntry = entries[entries.length - 1]
       const lastEndTimeMs = this.timeToMilliseconds(lastEntry.endTime)
       const promoStartTime = this.millisecondsToTime(lastEndTimeMs + 2000).replace(',', '.') // VTT format
@@ -632,7 +612,7 @@ export class SubtitleProcessor {
         })
 
         // Check if this encoding produces better results
-        if (!result.includes('�') || result.includes('�') < file.size * 0.01) {
+        if ((result.match(/�/g)?.length ?? 0) < Math.max(1, result.length * 0.01)) {
           console.log(`Successfully read file with encoding: ${encoding}`)
 
           // Normalize line endings
@@ -805,7 +785,7 @@ export class SubtitleProcessor {
     try {
       // RULE 1: If source is EN, preserve timing with minimal smart adjustments
       if (sourceLanguage === 'en') {
-        return this.fastPremiumTimingAdjustment(entry, originalText, targetLanguage)
+        return this.fastPremiumTimingAdjustment(entry, originalText, targetLanguage, allEntries[currentIndex + 1]?.startTime)
       }
 
       // RULE 2: For non-EN sources, use standard timing logic
@@ -923,9 +903,12 @@ export class SubtitleProcessor {
   static fastPremiumTimingAdjustment(
     entry: SubtitleEntry,
     originalText: string,
-    targetLanguage: string
+    targetLanguage: string,
+    nextStart?: string
   ): SubtitleEntry {
-    const originalDuration = entry.endTime - entry.startTime
+    const end = this.timeToMilliseconds(entry.endTime)
+    const originalDuration = end - this.timeToMilliseconds(entry.startTime)
+    if (!originalText || originalDuration <= 0) return entry
     const originalLength = originalText.length
     const translatedLength = entry.text.length
 
@@ -936,13 +919,14 @@ export class SubtitleProcessor {
     if (lengthRatio > 1.3) {
       // Calculate minimal extension needed
       const baseExtension = (lengthRatio - 1) * originalDuration * 0.5 // 50% of the difference
-      const maxExtension = Math.min(baseExtension, 800) // Max 800ms extension
+      const gap = nextStart ? Math.max(0, this.timeToMilliseconds(nextStart) - end) : 1000
+      const maxExtension = Math.floor(Math.min(baseExtension, 800, gap * 0.8)) // Max 800ms extension
 
       console.log(`⏱️ Fast Premium timing: +${maxExtension}ms (ratio: ${lengthRatio.toFixed(2)})`)
 
       return {
         ...entry,
-        endTime: entry.endTime + maxExtension
+        endTime: this.millisecondsToTime(end + maxExtension)
       }
     }
 
@@ -954,8 +938,7 @@ export class SubtitleProcessor {
    * Preserve original timing exactly (for EN sources) - DEPRECATED
    */
   static preserveOriginalTiming(entry: SubtitleEntry, originalText: string): SubtitleEntry {
-    // Use fast adjustment instead
-    return this.fastPremiumTimingAdjustment(entry, originalText, 'cs')
+    return entry
   }
 
   /**
@@ -969,13 +952,13 @@ export class SubtitleProcessor {
     allEntries: SubtitleEntry[],
     currentIndex: number
   ) {
-    const originalDuration = entry.endTime - entry.startTime
+    const originalDuration = this.timeToMilliseconds(entry.endTime) - this.timeToMilliseconds(entry.startTime)
     const optimalReadingTime = this.calculateOptimalReadingTime(entry.text, targetLanguage)
 
     // Context analysis
     const hasNextEntry = currentIndex < allEntries.length - 1
     const nextEntry = hasNextEntry ? allEntries[currentIndex + 1] : null
-    const gapToNext = nextEntry ? nextEntry.startTime - entry.endTime : 1000
+    const gapToNext = nextEntry ? this.timeToMilliseconds(nextEntry.startTime) - this.timeToMilliseconds(entry.endTime) : 1000
 
     // Speech pattern analysis
     const speechRate = this.analyzeSpeechRate(originalText, originalDuration)
@@ -988,7 +971,7 @@ export class SubtitleProcessor {
       speechRate,
       textComplexity,
       canExtend: gapToNext > 200, // Can extend if gap > 200ms
-      maxExtension: Math.min(gapToNext * 0.8, 1000) // Max 80% of gap or 1s
+      maxExtension: Math.max(0, Math.min(gapToNext * 0.8, 1000)) // Max 80% of gap or 1s
     }
   }
 
@@ -1018,7 +1001,7 @@ export class SubtitleProcessor {
 
     return {
       ...entry,
-      endTime: entry.endTime + actualExtension
+      endTime: this.millisecondsToTime(this.timeToMilliseconds(entry.endTime) + Math.floor(actualExtension))
     }
   }
 

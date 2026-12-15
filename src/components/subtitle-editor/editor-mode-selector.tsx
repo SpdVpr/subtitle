@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,8 @@ interface EditorModeSelectorProps {
 }
 
 export function EditorModeSelector({ onModeSelect }: EditorModeSelectorProps) {
+  const { tr } = useSite()
+
   const [selectedMode, setSelectedMode] = useState<'single' | 'dual' | null>(null)
 
   const handleModeSelect = (mode: 'single' | 'dual') => {
@@ -59,30 +62,30 @@ export function EditorModeSelector({ onModeSelect }: EditorModeSelectorProps) {
             </div>
 
             <h3 className="text-3xl font-bold mb-4 bg-gradient-to-r from-blue-600 to-blue-800 bg-clip-text text-transparent">
-              Single Editor
+              {tr("Single Editor")}
             </h3>
 
             <p className="text-lg text-muted-foreground mb-8 max-w-md mx-auto">
-              Perfect for editing one subtitle file with full floating window support
+              {tr("Perfect for editing one subtitle file with full floating window support")}
             </p>
 
             <div className="space-y-3 mb-8">
               <div className="flex items-center justify-center space-x-2 text-sm">
                 <FileText className="h-4 w-4 text-blue-500" />
-                <span>One file editing</span>
+                <span>{tr("One file editing")}</span>
               </div>
               <div className="flex items-center justify-center space-x-2 text-sm">
                 <Monitor className="h-4 w-4 text-blue-500" />
-                <span>Floating window support</span>
+                <span>{tr("Floating window support")}</span>
               </div>
               <div className="flex items-center justify-center space-x-2 text-sm">
                 <Edit3 className="h-4 w-4 text-blue-500" />
-                <span>Full editing features</span>
+                <span>{tr("Full editing features")}</span>
               </div>
             </div>
 
             <Badge variant="outline" className="text-blue-600 border-blue-300 bg-blue-50 dark:bg-blue-950 px-6 py-2">
-              Recommended for most users
+              {tr("Recommended for most users")}
             </Badge>
           </div>
         </div>
@@ -113,30 +116,30 @@ export function EditorModeSelector({ onModeSelect }: EditorModeSelectorProps) {
             </div>
 
             <h3 className="text-3xl font-bold mb-4 bg-gradient-to-r from-purple-600 to-purple-800 bg-clip-text text-transparent">
-              Dual Editor
+              {tr("Dual Editor")}
             </h3>
 
             <p className="text-lg text-muted-foreground mb-8 max-w-md mx-auto">
-              Compare and edit two subtitle files side-by-side with floating windows
+              {tr("Compare and edit two subtitle files side-by-side with floating windows")}
             </p>
 
             <div className="space-y-3 mb-8">
               <div className="flex items-center justify-center space-x-2 text-sm">
                 <Copy className="h-4 w-4 text-purple-500" />
-                <span>Two files side-by-side</span>
+                <span>{tr("Two files side-by-side")}</span>
               </div>
               <div className="flex items-center justify-center space-x-2 text-sm">
                 <GitCompare className="h-4 w-4 text-purple-500" />
-                <span>Compare & sync changes</span>
+                <span>{tr("Compare & sync changes")}</span>
               </div>
               <div className="flex items-center justify-center space-x-2 text-sm">
                 <Users className="h-4 w-4 text-purple-500" />
-                <span>Perfect for collaboration</span>
+                <span>{tr("Perfect for collaboration")}</span>
               </div>
             </div>
 
             <Badge variant="outline" className="text-purple-600 border-purple-300 bg-purple-50 dark:bg-purple-950 px-6 py-2">
-              Great for comparison & correction
+              {tr("Great for comparison & correction")}
             </Badge>
           </div>
         </div>
@@ -145,10 +148,10 @@ export function EditorModeSelector({ onModeSelect }: EditorModeSelectorProps) {
       {/* Feature Showcase */}
       <div className="text-center mt-16">
         <h2 className="text-3xl font-bold mb-4 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-          ✨ What You Can Do
+          {tr("✨ What You Can Do")}
         </h2>
         <p className="text-lg text-muted-foreground mb-12 max-w-2xl mx-auto">
-          Powerful subtitle editing features at your fingertips
+          {tr("Powerful subtitle editing features at your fingertips")}
         </p>
 
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -157,9 +160,9 @@ export function EditorModeSelector({ onModeSelect }: EditorModeSelectorProps) {
               <div className="w-16 h-16 bg-blue-500 rounded-2xl flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform duration-300">
                 <Edit3 className="h-8 w-8 text-white" />
               </div>
-              <h3 className="font-semibold mb-2 text-blue-900 dark:text-blue-100">Precise Editing</h3>
+              <h3 className="font-semibold mb-2 text-blue-900 dark:text-blue-100">{tr("Precise Editing")}</h3>
               <p className="text-sm text-blue-700 dark:text-blue-300">
-                Edit text, timing, and formatting with pixel-perfect precision
+                {tr("Edit text, timing, and formatting with pixel-perfect precision")}
               </p>
             </CardContent>
           </Card>
@@ -169,9 +172,9 @@ export function EditorModeSelector({ onModeSelect }: EditorModeSelectorProps) {
               <div className="w-16 h-16 bg-purple-500 rounded-2xl flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform duration-300">
                 <Zap className="h-8 w-8 text-white" />
               </div>
-              <h3 className="font-semibold mb-2 text-purple-900 dark:text-purple-100">Quick Navigation</h3>
+              <h3 className="font-semibold mb-2 text-purple-900 dark:text-purple-100">{tr("Quick Navigation")}</h3>
               <p className="text-sm text-purple-700 dark:text-purple-300">
-                Jump between subtitles with smart pagination
+                {tr("Jump between subtitles with smart pagination")}
               </p>
             </CardContent>
           </Card>
@@ -181,9 +184,9 @@ export function EditorModeSelector({ onModeSelect }: EditorModeSelectorProps) {
               <div className="w-16 h-16 bg-green-500 rounded-2xl flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform duration-300">
                 <Search className="h-8 w-8 text-white" />
               </div>
-              <h3 className="font-semibold mb-2 text-green-900 dark:text-green-100">Smart Search</h3>
+              <h3 className="font-semibold mb-2 text-green-900 dark:text-green-100">{tr("Smart Search")}</h3>
               <p className="text-sm text-green-700 dark:text-green-300">
-                Find and replace text across all entries
+                {tr("Find and replace text across all entries")}
               </p>
             </CardContent>
           </Card>
@@ -193,9 +196,9 @@ export function EditorModeSelector({ onModeSelect }: EditorModeSelectorProps) {
               <div className="w-16 h-16 bg-orange-500 rounded-2xl flex items-center justify-center mx-auto mb-4 group-hover:scale-110 transition-transform duration-300">
                 <Clock className="h-8 w-8 text-white" />
               </div>
-              <h3 className="font-semibold mb-2 text-orange-900 dark:text-orange-100">Perfect Timing</h3>
+              <h3 className="font-semibold mb-2 text-orange-900 dark:text-orange-100">{tr("Perfect Timing")}</h3>
               <p className="text-sm text-orange-700 dark:text-orange-300">
-                Sync and adjust timing with millisecond precision
+                {tr("Sync and adjust timing with millisecond precision")}
               </p>
             </CardContent>
           </Card>

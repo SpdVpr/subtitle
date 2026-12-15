@@ -1,5 +1,5 @@
 'use client'
-
+import { useSite } from '@/i18n/client'
 
 import { authFetch } from '@/lib/auth-fetch'
 import React, { useState, useEffect } from 'react'
@@ -30,6 +30,8 @@ export function TranslationSelectorDialog({
   onTranslationSelect,
   trigger
 }: TranslationSelectorDialogProps) {
+  const { tr } = useSite()
+
   const [open, setOpen] = useState(false)
   const [jobs, setJobs] = useState<TranslationJob[]>([])
   const [loading, setLoading] = useState(false)
@@ -40,9 +42,9 @@ export function TranslationSelectorDialog({
       setLoading(true)
       setError(null)
 
-      const user = auth.currentUser
+      const user = auth?.currentUser
       if (!user) {
-        setError('Please log in to load translation history')
+        setError(tr("Please log in to load translation history"))
         return
       }
 
@@ -62,7 +64,7 @@ export function TranslationSelectorDialog({
 
     } catch (err) {
       console.error('Failed to load translation history:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load translation history')
+      setError(err instanceof Error ? err.message : tr("Failed to load translation history"))
     } finally {
       setLoading(false)
     }
@@ -129,7 +131,7 @@ export function TranslationSelectorDialog({
         {trigger || (
           <Button variant="outline" size="sm" className="text-sm">
             <Download className="h-4 w-4 mr-2" />
-            Load from Translation
+            {tr("Load from Translation")}
             <ChevronDown className="h-4 w-4 ml-2" />
           </Button>
         )}
@@ -142,13 +144,13 @@ export function TranslationSelectorDialog({
             <CardHeader className="pb-2 px-3 py-2">
               <CardTitle className="text-xs flex items-center gap-2 text-muted-foreground">
                 <FileText className="h-3 w-3" />
-                Select Translation
+                {tr("Select Translation")}
               </CardTitle>
             </CardHeader>
             <CardContent className="pt-0 px-3 pb-3">
               {loading && (
                 <div className="text-center py-3 text-xs text-muted-foreground">
-                  Loading translations...
+                  {tr("Loading translations...")}
                 </div>
               )}
 
@@ -160,7 +162,7 @@ export function TranslationSelectorDialog({
 
               {!loading && !error && jobs.length === 0 && (
                 <div className="text-center py-3 text-xs text-muted-foreground">
-                  No completed translations found
+                  {tr("No completed translations found")}
                 </div>
               )}
 
@@ -184,7 +186,7 @@ export function TranslationSelectorDialog({
                               {getLanguageFlag(job.sourceLanguage || 'en')} → {getLanguageFlag(job.targetLanguage)}
                             </span>
                             {job.subtitleCount && (
-                              <span className="text-xs">{job.subtitleCount} subs</span>
+                              <span className="text-xs">{job.subtitleCount} {tr("subs")}</span>
                             )}
                           </div>
                         </div>

@@ -1,5 +1,6 @@
 'use client'
-
+import { transcriptionRate } from '@/lib/generation'
+import { useSite } from '@/i18n/client'
 
 import { authFetch } from '@/lib/auth-fetch'
 import { useState, useEffect } from 'react'
@@ -16,6 +17,8 @@ interface CreditsDisplayProps {
 }
 
 export function CreditsDisplay({ showBuyButton = true, className = '', onRefresh }: CreditsDisplayProps) {
+  const { tr, localPath, uiLocale } = useSite()
+
   const { user } = useAuth()
   const [credits, setCredits] = useState<number | null>(null)
   const [freeTranslationAvailable, setFreeTranslationAvailable] = useState(false)
@@ -92,20 +95,20 @@ export function CreditsDisplay({ showBuyButton = true, className = '', onRefresh
           : 'bg-primary/10 text-primary'
         }`}>
         <Coins className="w-4 h-4" />
-        <span>{creditsValue.toFixed(1)}</span>
+        <span>{creditsValue.toLocaleString(uiLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}</span>
       </div>
 
       {freeTranslationAvailable && (
         <div className="rounded-full bg-green-100 px-2 py-1 text-sm font-medium text-green-800 dark:bg-green-900/30 dark:text-green-300">
-          1 free file
+          {tr('First file free · Subtitles or video')}
         </div>
       )}
 
       {showBuyButton && (
         <Button size="sm" variant="outline" asChild>
-          <Link href="/buy-credits">
+          <Link href={localPath("/buy-credits")}>
             <Plus className="w-3 h-3 mr-1" />
-            Buy
+            {tr("Buy")}
           </Link>
         </Button>
       )}
@@ -114,6 +117,8 @@ export function CreditsDisplay({ showBuyButton = true, className = '', onRefresh
 }
 
 export function CreditsCard() {
+  const { tr, localPath, uiLocale } = useSite()
+
   const { user } = useAuth()
   const [credits, setCredits] = useState<number | null>(null)
   const [totalPurchased, setTotalPurchased] = useState<number>(0)
@@ -159,7 +164,7 @@ export function CreditsCard() {
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center space-x-2">
           <Coins className="w-5 h-5 text-blue-600 dark:text-primary" />
-          <span>Credits Balance</span>
+          <span>{tr("Credits Balance")}</span>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -172,43 +177,44 @@ export function CreditsCard() {
           <>
             <div className="flex items-baseline space-x-2">
               <span className={`text-3xl font-bold ${isLowCredits ? 'text-red-600 dark:text-red-400' : 'text-blue-600 dark:text-primary'}`}>
-                {creditsValue.toFixed(1)}
+                {creditsValue.toLocaleString(uiLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
               </span>
-              <span className="text-gray-500 dark:text-muted-foreground">credits</span>
+              <span className="text-gray-500 dark:text-muted-foreground">{tr("credits")}</span>
             </div>
 
             {freeTranslationAvailable && (
               <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900 dark:border-green-800/40 dark:bg-green-950/30 dark:text-green-200">
-                Your first complete subtitle file is free in either quality.
+                {tr('One free file per new account. Translate your subtitles or generate them from a video, including translation.')}
               </div>
             )}
 
             {isLowCredits && !freeTranslationAvailable && (
               <div className="flex items-center space-x-2 text-destructive bg-destructive/10 p-2 rounded">
                 <Info className="w-4 h-4" />
-                <span className="text-sm">Low credits - consider buying more</span>
+                <span className="text-sm">{tr("Low credits - consider buying more")}</span>
               </div>
             )}
 
             {totalPurchased > 0 && (
               <div className="text-sm text-muted-foreground">
-                Lifetime credited: {totalPurchased.toFixed(1)}
+                {tr("Lifetime credited:")} {totalPurchased.toLocaleString(uiLocale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })}
               </div>
             )}
 
             <div className="space-y-2">
               <Button asChild className="w-full">
-                <Link href="/buy-credits">
+                <Link href={localPath("/buy-credits")}>
                   <Plus className="w-4 h-4 mr-2" />
-                  Buy More Credits
+                  {tr("Buy More Credits")}
                 </Link>
               </Button>
 
               <div className="text-xs text-muted-foreground space-y-1">
-                <div>• Standard: 0.5 credits per 20 subtitles</div>
-                <div>• Premium: 1.5 credits per 20 subtitles</div>
-                <div>• Includes context research & cultural adaptation</div>
-                <div>• Credit packages start at $0.008 per credit</div>
+                <div>{tr("• Standard: 0.5 credits per 20 subtitles")}</div>
+                <div>{tr("• Premium: 1.5 credits per 20 subtitles")}</div>
+                <div>• {tr('Audio transcription')} · {transcriptionRate(uiLocale,tr)}</div>
+                <div>{tr("• Includes context research & cultural adaptation")}</div>
+                <div>{tr("• Credit packages start at $0.008 per credit")}</div>
               </div>
             </div>
           </>

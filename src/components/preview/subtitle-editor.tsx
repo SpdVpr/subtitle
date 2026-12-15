@@ -1,4 +1,7 @@
 'use client'
+import { changedFormatting, readingSpeed, shiftedNumbers } from '@/lib/translation-review'
+import { editorContext } from '@/lib/preview-context'
+import { useSite } from '@/i18n/client'
 
 import { useState, useRef, useEffect, useMemo, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
@@ -48,6 +51,17 @@ interface SubtitleEditorProps {
   onShowOriginalChange?: (show: boolean) => void
 }
 
+function ReadingNotes({ entry }: { entry: SubtitleEntry }) {
+  const { tr, uiLocale } = useSite()
+  const speed = readingSpeed(entry)
+  const format = entry.originalText && changedFormatting(entry.originalText, entry.text)
+  if (speed <= 20 && !format) return null
+  return <div className="flex flex-wrap gap-2 text-xs font-medium text-amber-800 dark:text-amber-300">
+    {speed > 20 && <span>{tr('Fast reading · %1 characters/s', speed.toLocaleString(uiLocale))}</span>}
+    {format && <span>{tr('Check formatting against the original')}</span>}
+  </div>
+}
+
 export function SubtitleEditor({ 
   entries, 
   originalEntries, 
@@ -56,6 +70,9 @@ export function SubtitleEditor({
   showOriginal = false,
   onShowOriginalChange 
 }: SubtitleEditorProps) {
+  const { tr } = useSite()
+
+  const numberWarnings = useMemo(() => shiftedNumbers(entries), [entries])
   const [selectedEntry, setSelectedEntry] = useState<number | null>(null)
   const [editingEntry, setEditingEntry] = useState<number | null>(null)
   const [currentTime, setCurrentTime] = useState(0)
@@ -97,9 +114,18 @@ export function SubtitleEditor({
     }) || null
   }
 
+  // Async regenerations can finish out of order. Merge each reply into the
+  // latest revision and leave a newer manual edit untouched.
+  const latest = useRef(entries)
+  useEffect(() => { latest.current = entries }, [entries])
+  const publish = (next: SubtitleEntry[]) => {
+    latest.current = next
+    onEntriesChange(next)
+  }
+
   // Update entry
   const updateEntry = (index: number, updates: Partial<SubtitleEntry>) => {
-    const newEntries = [...entries]
+    const newEntries = [...latest.current]
     const oldEntry = { ...newEntries[index] }
     newEntries[index] = { ...newEntries[index], ...updates, isEdited: true }
     
@@ -117,7 +143,7 @@ export function SubtitleEditor({
     setEditHistory(newHistory)
     setHistoryIndex(newHistory.length - 1)
     
-    onEntriesChange(newEntries)
+    publish(newEntries)
   }
 
   // Add new entry
@@ -140,10 +166,10 @@ export function SubtitleEditor({
     // Reindex entries
     newEntries.splice(afterIndex + 1, 0, newEntry)
     newEntries.forEach((entry, idx) => {
-      entry.index = idx + 1
+      newEntries[idx] = { ...entry, index: idx + 1 }
     })
     
-    onEntriesChange(newEntries)
+    publish(newEntries)
     setEditingEntry(afterIndex + 1)
   }
 
@@ -152,9 +178,9 @@ export function SubtitleEditor({
     const newEntries = entries.filter((_, idx) => idx !== index)
     // Reindex
     newEntries.forEach((entry, idx) => {
-      entry.index = idx + 1
+      newEntries[idx] = { ...entry, index: idx + 1 }
     })
-    onEntriesChange(newEntries)
+    publish(newEntries)
   }
 
   // Video controls
@@ -179,7 +205,7 @@ export function SubtitleEditor({
   const jumpToEntry = (entry: SubtitleEntry) => {
     const startTime = timeToSeconds(entry.startTime)
     handleSeek(startTime)
-    setSelectedEntry(entry.index - 1)
+    setSelectedEntry(entries.indexOf(entry))
   }
 
   // Keyboard shortcuts
@@ -238,10 +264,8 @@ export function SubtitleEditor({
   // AI regeneration function
   const regenerateEntry = useCallback(async (index: number) => {
     const entry = entries[index]
-    const originalEntry = originalEntries?.[index]
-
-    if (!originalEntry?.text) {
-      toast.error('No original text found for regeneration')
+    if (!entry?.originalText) {
+      toast.error(tr("No original text found for regeneration"))
       return
     }
 
@@ -249,16 +273,11 @@ export function SubtitleEditor({
 
     try {
       // Get translation settings from sessionStorage - prioritize preview data
-      let previewData = JSON.parse(sessionStorage.getItem('previewData') || '{}')
+      const previewData = JSON.parse(sessionStorage.getItem('previewData') || '{}')
 
       // Extract translation settings with proper fallbacks
-      const sourceLanguage = previewData.sourceLanguage || 'en'
+      const sourceLanguage = previewData.sourceLanguage === 'Auto-detect' ? 'auto' : previewData.sourceLanguage || 'auto'
       const targetLanguage = previewData.targetLanguage || 'cs'
-
-      console.log(`🔄 Regenerating subtitle #${entry.index}:`)
-      console.log(`   From: ${sourceLanguage} → To: ${targetLanguage}`)
-      console.log(`   Original text: "${originalEntry.text}"`)
-      console.log(`   Current text: "${entry.text}"`)
 
       const response = await authFetch('/api/translate-text', {
         method: 'POST',
@@ -266,10 +285,15 @@ export function SubtitleEditor({
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          text: originalEntry.text, // Use original text for regeneration
+          text: entry.originalText,
           sourceLanguage: sourceLanguage,
           targetLanguage: targetLanguage,
-          context: `Subtitle #${entry.index} from video content. Previous subtitle: "${entries[index - 1]?.text || ''}" Next subtitle: "${entries[index + 1]?.text || ''}"`
+          targetVariant: previewData.targetVariant,
+          context: editorContext(entries, index),
+          ...(previewData.seriesEnabled ? {
+            seriesTitle: previewData.publicTitle || previewData.originalFile,
+            seriesId: previewData.seriesId,
+          } : {}),
         }),
       })
 
@@ -280,7 +304,7 @@ export function SubtitleEditor({
       }
 
       const result = await response.json()
-      console.log('✅ Translation result:', result)
+      if (latest.current[index] !== entry) return
 
       if (result.translatedText) {
         // Update the entry with new translation
@@ -288,7 +312,7 @@ export function SubtitleEditor({
           text: result.translatedText,
           isEdited: true
         })
-        toast.success(`Subtitle #${entry.index} regenerated to ${targetLanguage}`)
+        toast.success(tr("Subtitle #%1 regenerated to %2", entry.index, targetLanguage))
       } else {
         console.error('❌ No translatedText in result:', result)
         throw new Error('No translation received')
@@ -296,7 +320,7 @@ export function SubtitleEditor({
 
     } catch (error) {
       console.error('Failed to regenerate entry:', error)
-      toast.error(`Failed to regenerate subtitle #${entry.index}. Please try again.`)
+      toast.error(tr("Failed to regenerate subtitle #%1. Please try again.", entry.index))
     } finally {
       setRegeneratingEntries(prev => {
         const newSet = new Set(prev)
@@ -314,7 +338,7 @@ export function SubtitleEditor({
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <Play className="h-5 w-5" />
-              <span>Video Preview</span>
+              <span>{tr("Video Preview")}</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -364,7 +388,7 @@ export function SubtitleEditor({
                   <p className="text-lg">{currentEntry.text}</p>
                   {showOriginal && originalEntries && (
                     <p className="text-sm text-gray-300 dark:text-muted-foreground mt-2">
-                      Original: {originalEntries[currentEntry.index - 1]?.text}
+                      {tr("Original:")} {currentEntry.originalText}
                     </p>
                   )}
                 </div>
@@ -380,7 +404,7 @@ export function SubtitleEditor({
           <div className="flex items-center justify-between">
             <CardTitle className="flex items-center space-x-2">
               <Edit3 className="h-5 w-5" />
-              <span>Subtitle Editor</span>
+              <span>{tr("Subtitle Editor")}</span>
             </CardTitle>
             <div className="flex items-center space-x-2">
               {onShowOriginalChange && (
@@ -390,7 +414,7 @@ export function SubtitleEditor({
                   onClick={() => onShowOriginalChange(!showOriginal)}
                 >
                   {showOriginal ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  {showOriginal ? 'Hide' : 'Show'} Original
+                  {showOriginal ? tr("Hide") : tr("Show")} {tr("Original")}
                 </Button>
               )}
               
@@ -404,7 +428,7 @@ export function SubtitleEditor({
               
               <Button variant="outline" size="sm">
                 <Save className="h-4 w-4" />
-                Save
+                {tr("Save")}
               </Button>
             </div>
           </div>
@@ -414,11 +438,11 @@ export function SubtitleEditor({
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="editor">
                 <Edit3 className="h-4 w-4 mr-2" />
-                Editor
+                {tr("Editor")}
               </TabsTrigger>
               <TabsTrigger value="batch">
                 <Wand2 className="h-4 w-4 mr-2" />
-                Batch Operations
+                {tr("Batch Operations")}
               </TabsTrigger>
             </TabsList>
 
@@ -432,19 +456,19 @@ export function SubtitleEditor({
                   />
                   <span className="text-sm text-muted-foreground">
                     {selectedEntries.size === 0
-                      ? 'Select entries for batch operations'
-                      : `${selectedEntries.size} selected`
+                      ? tr("Select entries for batch operations")
+                      : tr("%1 selected", selectedEntries.size)
                     }
                   </span>
                 </div>
                 <div className="flex items-center space-x-2">
                   <Button variant="outline" size="sm" onClick={selectAllEntries}>
                     <CheckSquare className="h-4 w-4 mr-1" />
-                    All
+                    {tr("All")}
                   </Button>
                   <Button variant="outline" size="sm" onClick={clearSelection}>
                     <Square className="h-4 w-4 mr-1" />
-                    Clear
+                    {tr("Clear")}
                   </Button>
                 </div>
               </div>
@@ -472,8 +496,12 @@ export function SubtitleEditor({
                       className="mt-1"
                     />
                     <div className="flex-1 space-y-2">
+                    <ReadingNotes entry={entry} />
+                    {numberWarnings.has(index) && <p className="text-xs font-medium text-amber-800 dark:text-amber-300">
+                      {tr('Check whether a number moved to the adjacent subtitle.')}
+                    </p>}
                     {/* Timing */}
-                    <div className="flex items-center space-x-4 text-sm text-gray-600 dark:text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600 dark:text-muted-foreground">
                       <Badge variant="outline" className="text-xs">
                         #{entry.index}
                       </Badge>
@@ -484,12 +512,12 @@ export function SubtitleEditor({
                       {regeneratingEntries.has(index) && (
                         <Badge variant="secondary" className="text-xs bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200">
                           <Loader2 className="h-3 w-3 mr-1 animate-spin" />
-                          Regenerating...
+                          {tr("Regenerating...")}
                         </Badge>
                       )}
                       {entry.isEdited && !regeneratingEntries.has(index) && (
                         <Badge variant="secondary" className="text-xs">
-                          Edited
+                          {tr("Edited")}
                         </Badge>
                       )}
                       {entry.confidence && (
@@ -523,13 +551,13 @@ export function SubtitleEditor({
                             value={entry.startTime}
                             onChange={(e) => updateEntry(index, { startTime: e.target.value })}
                             className="text-xs"
-                            placeholder="Start time"
+                            placeholder={tr("Start time")}
                           />
                           <Input
                             value={entry.endTime}
                             onChange={(e) => updateEntry(index, { endTime: e.target.value })}
                             className="text-xs"
-                            placeholder="End time"
+                            placeholder={tr("End time")}
                           />
                         </div>
                       </div>
@@ -541,10 +569,10 @@ export function SubtitleEditor({
                           setEditingEntry(index)
                         }}
                       >
-                        <p className="text-sm">{entry.text}</p>
-                        {showOriginal && originalEntries && originalEntries[index] && (
-                          <p className="text-xs text-gray-500 mt-1">
-                            Original: {originalEntries[index].text}
+                        <p className="whitespace-pre-line text-sm">{entry.text}</p>
+                        {showOriginal && entry.originalText && (
+                          <p className="mt-1 whitespace-pre-line text-xs text-gray-500">
+                            {tr("Original:")} {entry.originalText}
                           </p>
                         )}
                       </div>
@@ -561,8 +589,8 @@ export function SubtitleEditor({
                         e.stopPropagation()
                         regenerateEntry(index)
                       }}
-                      disabled={regeneratingEntries.has(index) || !originalEntries?.[index]?.text}
-                      title="Regenerate translation with AI"
+                      disabled={regeneratingEntries.has(index) || !entry.originalText}
+                      title={tr("Regenerate translation with AI")}
                       className="text-purple-600 hover:text-purple-700 hover:bg-purple-50 dark:text-purple-400 dark:hover:text-purple-300 dark:hover:bg-purple-950/30"
                     >
                       {regeneratingEntries.has(index) ? (
@@ -579,7 +607,7 @@ export function SubtitleEditor({
                         e.stopPropagation()
                         addEntry(index)
                       }}
-                      title="Add subtitle after this one"
+                      title={tr("Add subtitle after this one")}
                     >
                       <Plus className="h-3 w-3" />
                     </Button>
@@ -591,7 +619,7 @@ export function SubtitleEditor({
                         e.stopPropagation()
                         deleteEntry(index)
                       }}
-                      title="Delete this subtitle"
+                      title={tr("Delete this subtitle")}
                     >
                       <Trash2 className="h-3 w-3" />
                     </Button>
@@ -609,28 +637,27 @@ export function SubtitleEditor({
                   <div className="flex items-center justify-between mb-4">
                     <div className="flex items-center space-x-2">
                       <Sparkles className="h-5 w-5 text-purple-600 dark:text-purple-400" />
-                      <h3 className="font-semibold text-purple-900 dark:text-purple-100">AI Regeneration</h3>
+                      <h3 className="font-semibold text-purple-900 dark:text-purple-100">{tr("AI Regeneration")}</h3>
                     </div>
                     <Badge variant="secondary" className="bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200">
-                      {selectedEntries.size} selected
+                      {selectedEntries.size} {tr("selected")}
                     </Badge>
                   </div>
 
                   <p className="text-sm text-purple-700 dark:text-purple-300 mb-4">
-                    Regenerate translations for selected subtitles using AI. This will create new translations from the original text.
+                    {tr("Regenerate translations for selected subtitles using AI. This will create new translations from the original text.")}
                   </p>
 
                   <Button
-                    onClick={() => {
+                    onClick={async () => {
                       if (selectedEntries.size === 0) {
-                        toast.error('Please select subtitles to regenerate')
+                        toast.error(tr("Please select subtitles to regenerate"))
                         return
                       }
 
-                      // Regenerate all selected entries
-                      Array.from(selectedEntries).forEach(index => {
-                        regenerateEntry(index)
-                      })
+                      const pending = Array.from(selectedEntries).filter(index => entries[index]?.originalText)
+                      if (!pending.length) { toast.error(tr('No original text found for regeneration')); return }
+                      for (const index of pending) await regenerateEntry(index)
                     }}
                     disabled={selectedEntries.size === 0 || regeneratingEntries.size > 0}
                     className="bg-purple-600 hover:bg-purple-700 text-white"
@@ -638,12 +665,12 @@ export function SubtitleEditor({
                     {regeneratingEntries.size > 0 ? (
                       <>
                         <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        Regenerating {regeneratingEntries.size} subtitles...
+                        {tr("Regenerating")} {regeneratingEntries.size} {tr("subtitles...")}
                       </>
                     ) : (
                       <>
                         <Sparkles className="h-4 w-4 mr-2" />
-                        Regenerate Selected ({selectedEntries.size})
+                        {tr("Regenerate Selected (")}{selectedEntries.size})
                       </>
                     )}
                   </Button>
@@ -652,7 +679,7 @@ export function SubtitleEditor({
                 {/* Search and Replace Panel */}
                 <SearchAndReplacePanel
                   entries={entries}
-                  onEntriesChange={onEntriesChange}
+                  onEntriesChange={publish}
                 />
               </div>
             </TabsContent>

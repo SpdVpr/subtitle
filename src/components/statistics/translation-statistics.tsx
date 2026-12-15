@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -104,6 +105,8 @@ const getTrophyConfig = (position: number) => {
 }
 
 export function TranslationStatisticsComponent() {
+  const { tr } = useSite()
+
   const [statistics, setStatistics] = useState<TranslationStatistics | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -126,7 +129,7 @@ export function TranslationStatisticsComponent() {
       setStatistics(data)
     } catch (err) {
       console.error('❌ Error loading statistics:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load statistics')
+      setError(err instanceof Error ? err.message : tr("Failed to load statistics"))
     } finally {
       setLoading(false)
     }
@@ -145,7 +148,7 @@ export function TranslationStatisticsComponent() {
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="text-center">
           <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4 text-primary" />
-          <p className="text-muted-foreground">Loading translation statistics...</p>
+          <p className="text-muted-foreground">{tr("Loading translation statistics...")}</p>
         </div>
       </div>
     )
@@ -156,10 +159,10 @@ export function TranslationStatisticsComponent() {
       <Card className="border-destructive">
         <CardContent className="pt-6">
           <div className="text-center">
-            <div className="text-destructive mb-2">⚠️ Error Loading Statistics</div>
+            <div className="text-destructive mb-2">{tr("⚠️ Error Loading Statistics")}</div>
             <p className="text-sm text-muted-foreground mb-4">{error}</p>
             <Button onClick={() => loadStatistics(period)} variant="outline">
-              Try Again
+              {tr("Try Again")}
             </Button>
           </div>
         </CardContent>
@@ -172,7 +175,7 @@ export function TranslationStatisticsComponent() {
       <Card>
         <CardContent className="pt-6">
           <div className="text-center text-muted-foreground">
-            No statistics data available
+            {tr("No statistics data available")}
           </div>
         </CardContent>
       </Card>
@@ -188,10 +191,10 @@ export function TranslationStatisticsComponent() {
         <div>
           <h1 className="text-3xl font-bold flex items-center gap-2">
             <BarChart3 className="h-8 w-8 text-primary" />
-            Translation Statistics
+            {tr("Translation Statistics")}
           </h1>
           <p className="text-muted-foreground mt-1">
-            Insights into the most popular subtitles and target languages
+            {tr("Insights into the most popular subtitles and target languages")}
           </p>
         </div>
       </div>
@@ -202,7 +205,7 @@ export function TranslationStatisticsComponent() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Total Translations</p>
+                <p className="text-sm font-medium text-muted-foreground">{tr("Total Translations")}</p>
                 <p className="text-2xl font-bold">{data.totalTranslations.toLocaleString()}</p>
               </div>
               <Activity className="h-8 w-8 text-blue-500" />
@@ -214,7 +217,7 @@ export function TranslationStatisticsComponent() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Unique Titles</p>
+                <p className="text-sm font-medium text-muted-foreground">{tr("Unique Titles")}</p>
                 <p className="text-2xl font-bold">{data.uniqueTitles.toLocaleString()}</p>
               </div>
               <Film className="h-8 w-8 text-purple-500" />
@@ -226,7 +229,7 @@ export function TranslationStatisticsComponent() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Languages</p>
+                <p className="text-sm font-medium text-muted-foreground">{tr("Languages")}</p>
                 <p className="text-2xl font-bold">{data.uniqueLanguages}</p>
               </div>
               <Languages className="h-8 w-8 text-green-500" />
@@ -238,7 +241,7 @@ export function TranslationStatisticsComponent() {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Period</p>
+                <p className="text-sm font-medium text-muted-foreground">{tr("Period")}</p>
                 <p className="text-2xl font-bold capitalize">{period}</p>
               </div>
               <TrendingUp className="h-8 w-8 text-orange-500" />
@@ -256,10 +259,10 @@ export function TranslationStatisticsComponent() {
               <div>
                 <CardTitle className="flex items-center gap-2">
                   <Trophy className="h-5 w-5 text-yellow-500" />
-                  Most Translated Subtitles
+                  {tr("Most Translated Subtitles")}
                 </CardTitle>
                 <CardDescription>
-                  Popular movies and TV shows for {period === 'week' ? 'this week' : 'this month'} (cleaned names)
+                  {tr("Popular movies and TV shows for")} {period === 'week' ? tr("this week") : tr("this month")} {tr("(cleaned names)")}
                 </CardDescription>
               </div>
 
@@ -268,11 +271,11 @@ export function TranslationStatisticsComponent() {
                 <TabsList className="grid w-full grid-cols-2">
                   <TabsTrigger value="week" className="flex items-center gap-2 text-xs">
                     <Calendar className="h-3 w-3" />
-                    This Week
+                    {tr("This Week")}
                   </TabsTrigger>
                   <TabsTrigger value="month" className="flex items-center gap-2 text-xs">
                     <Calendar className="h-3 w-3" />
-                    This Month
+                    {tr("This Month")}
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
@@ -281,7 +284,7 @@ export function TranslationStatisticsComponent() {
           <CardContent>
             {data.topSubtitles.length === 0 ? (
               <div className="text-center text-muted-foreground py-8">
-                No subtitle data available for this period
+                {tr("No subtitle data available for this period")}
               </div>
             ) : (
               <div className="space-y-4">
@@ -306,7 +309,7 @@ export function TranslationStatisticsComponent() {
                         <div className="flex-1">
                           <p className={`font-bold text-xl ${config.textColor}`}>{subtitle.title}</p>
                           <p className="text-sm text-muted-foreground mt-1">
-                            Examples: {subtitle.examples.slice(0, 2).join(', ')}
+                            {tr("Examples:")} {subtitle.examples.slice(0, 2).join(', ')}
                             {subtitle.examples.length > 2 && '...'}
                           </p>
                         </div>
@@ -316,7 +319,7 @@ export function TranslationStatisticsComponent() {
                           {subtitle.count}
                         </div>
                         <p className="text-sm text-muted-foreground">
-                          translation{subtitle.count !== 1 ? 's' : ''}
+                          {tr("translation")}{subtitle.count !== 1 ? 's' : ''}
                         </p>
                       </div>
 
@@ -341,16 +344,16 @@ export function TranslationStatisticsComponent() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Globe className="h-5 w-5 text-blue-500" />
-              Most Popular Target Languages
+              {tr("Most Popular Target Languages")}
             </CardTitle>
             <CardDescription>
-              All-time statistics - languages users translate to most often (not affected by period selection)
+              {tr("All-time statistics - languages users translate to most often (not affected by period selection)")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             {data.topLanguages.length === 0 ? (
               <div className="text-center text-muted-foreground py-8">
-                No language data available
+                {tr("No language data available")}
               </div>
             ) : (
               <div className="space-y-4">
@@ -373,7 +376,7 @@ export function TranslationStatisticsComponent() {
                           <div>
                             <p className={`font-bold text-xl ${config.textColor}`}>{language.language}</p>
                             <p className="text-sm text-muted-foreground mt-1">
-                              {language.count.toLocaleString()} translations
+                              {language.count.toLocaleString()} {tr("translations")}
                             </p>
                           </div>
                         </div>

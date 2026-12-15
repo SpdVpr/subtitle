@@ -85,6 +85,17 @@ export async function POST(request: NextRequest) {
 
   const session = event.data.object as Stripe.Checkout.Session
 
+  // The new in-app checkout uses the same Stripe prices and the same atomic
+  // fulfillment as legacy Payment Links. Reject inconsistent application sessions.
+  const appCheckout = session.metadata?.purpose === 'subtitlebot_credits'
+  if (appCheckout) {
+    const pack = STRIPE_PAYMENT_LINKS.find(item => item.priceId && item.credits === Number(session.metadata?.credits))
+    if (!pack || session.mode !== 'payment' || session.payment_status !== 'paid' ||
+        session.amount_total !== pack.price * 100 || session.currency !== 'usd') {
+      return NextResponse.json({ received: true, skipped: 'unconfirmed' })
+    }
+  }
+
   // Only fulfil paid sessions (e.g. async payment_status === 'paid').
   if (session.payment_status && session.payment_status !== 'paid') {
     console.log(
@@ -102,7 +113,7 @@ export async function POST(request: NextRequest) {
 
   // 5) Resolve credits: success_url (?credits=N) → metadata → amount fallback.
   let creditsToAdd = 0
-  if (session.success_url) {
+  if (!appCheckout && session.success_url) {
     try {
       creditsToAdd = parseInt(
         new URL(session.success_url).searchParams.get('credits') || '0',
@@ -140,7 +151,7 @@ export async function POST(request: NextRequest) {
       amountPaid: session.amount_total || 0,
       currency: session.currency || 'usd',
       packageName: getPackageName(creditsToAdd),
-      paymentMethod: 'stripe_payment_link',
+      paymentMethod: appCheckout ? 'stripe_checkout' : 'stripe_payment_link',
       customerEmail:
         session.customer_details?.email || session.metadata?.user_email || null,
     })
@@ -209,7 +220,7 @@ async function grantCredits(
       type: 'credit',
       credits,
       description: `Purchased ${credits} credits - ${details.packageName}`,
-      source: 'stripe_payment_link',
+      source: details.paymentMethod,
       stripeSessionId: details.sessionId,
       amountPaid: details.amountPaid,
       currency: details.currency,

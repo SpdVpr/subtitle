@@ -1,3 +1,4 @@
+import { recordCall, type Meter } from './ai-usage'
 /**
  * The one place that calls a language model.
  *
@@ -68,6 +69,7 @@ function isProviderUnavailable(err: unknown): boolean {
 }
 
 export async function generate(options: {
+  meter?: Meter
   model: LlmModel
   prompt: string
   thinkingLevel: LlmThinkingLevel
@@ -75,6 +77,7 @@ export async function generate(options: {
   try {
     return provider() === 'gemini' ? await viaGemini(options) : await viaGateway(options)
   } catch (err) {
+    recordCall(options.meter, MODELS[provider()][options.model])
     if (isProviderUnavailable(err)) {
       console.error(`🚨 LLM provider "${provider()}" is unavailable (billing or credentials):`, err instanceof Error ? err.message : err)
       throw new LlmUnavailableError(err)
@@ -83,7 +86,7 @@ export async function generate(options: {
   }
 }
 
-async function viaGateway({ model, prompt, thinkingLevel }: Parameters<typeof generate>[0]): Promise<LlmResult> {
+async function viaGateway({ model, prompt, thinkingLevel, meter }: Parameters<typeof generate>[0]): Promise<LlmResult> {
   const { generateText } = await import('ai')
   const modelId = MODELS.gateway[model]
   const level = thinkingLevel === 'minimal' && NO_MINIMAL_THINKING.has(modelId) ? 'low' : thinkingLevel
@@ -94,10 +97,13 @@ async function viaGateway({ model, prompt, thinkingLevel }: Parameters<typeof ge
       google: { thinkingConfig: { thinkingLevel: level } },
     },
   })
+  const usage = result.totalUsage
+  recordCall(meter, modelId, usage?.inputTokens, usage?.outputTokens,
+    usage?.inputTokenDetails?.cacheReadTokens, result.providerMetadata?.gateway?.cost)
   return { text: result.text, finishReason: result.finishReason }
 }
 
-async function viaGemini({ model, prompt, thinkingLevel }: Parameters<typeof generate>[0]): Promise<LlmResult> {
+async function viaGemini({ model, prompt, thinkingLevel, meter }: Parameters<typeof generate>[0]): Promise<LlmResult> {
   const apiKey = process.env.GEMINI_API_KEY
   if (!apiKey) throw new LlmUnavailableError(new Error('GEMINI_API_KEY is not set'))
 
@@ -112,6 +118,10 @@ async function viaGemini({ model, prompt, thinkingLevel }: Parameters<typeof gen
       },
     },
   })
+  const usage = result.usageMetadata
+  const output = usage?.candidatesTokenCount
+  recordCall(meter, MODELS.gemini[model], usage?.promptTokenCount,
+    output == null ? undefined : output + (usage?.thoughtsTokenCount ?? 0), usage?.cachedContentTokenCount)
   return {
     text: result.text || '',
     finishReason: result.candidates?.[0]?.finishReason ?? result.promptFeedback?.blockReason,

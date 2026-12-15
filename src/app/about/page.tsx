@@ -1,28 +1,31 @@
+import { serverSite } from '@/i18n/server'
 import { pageMetadata } from '@/lib/seo'
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ArrowLeft, Zap, Globe, Users, Target, Heart, Award, Lightbulb } from "lucide-react"
 
-export default function AboutPage() {
+export default async function AboutPage({ params }: { params: Promise<{ locale?: string }> }) {
+  const { tr, localPath } = serverSite((await params).locale)
+
   return (
     <div className="min-h-screen bg-background">
       <div className="container mx-auto px-4 py-12 max-w-4xl">
         {/* Header */}
         <div className="mb-8">
           <Button variant="ghost" asChild className="mb-4">
-            <Link href="/" className="flex items-center gap-2">
+            <Link href={localPath("/")} className="flex items-center gap-2">
               <ArrowLeft className="h-4 w-4" />
-              Back to Home
+              {tr("Back to Home")}
             </Link>
           </Button>
           <div className="text-center">
             <div className="flex items-center justify-center gap-2 mb-4">
               <Zap className="h-8 w-8 text-primary" />
-              <h1 className="text-4xl font-bold text-foreground">About SubtitleBot</h1>
+              <h1 className="text-4xl font-bold text-foreground">{tr("About SubtitleBot")}</h1>
             </div>
             <p className="text-muted-foreground max-w-2xl mx-auto">
-              Empowering creators worldwide with AI-powered subtitle translation and timing tools.
+              {tr("Empowering creators worldwide with AI-powered subtitle translation and timing tools.")}
             </p>
           </div>
         </div>
@@ -32,14 +35,12 @@ export default function AboutPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Target className="h-5 w-5 text-primary" />
-              Our Mission
+              {tr("Our Mission")}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-muted-foreground leading-relaxed">
-              At SubtitleBot, we believe that language should never be a barrier to sharing great content.
-              Our mission is to make subtitle translation fast, accurate, and accessible to creators worldwide, 
-              enabling them to reach global audiences with ease.
+              {tr("At SubtitleBot, we believe that language should never be a barrier to sharing great content. Our mission is to make subtitle translation fast, accurate, and accessible to creators worldwide, enabling them to reach global audiences with ease.")}
             </p>
           </CardContent>
         </Card>
@@ -49,19 +50,15 @@ export default function AboutPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Lightbulb className="h-5 w-5 text-primary" />
-              Our Story
+              {tr("Our Story")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-muted-foreground leading-relaxed">
-              SubtitleBot was born from a simple frustration: the time-consuming and expensive process of
-              translating subtitles for video content. As content creators ourselves, we experienced firsthand 
-              the challenges of reaching international audiences.
+              {tr("SubtitleBot was born from a simple frustration: the time-consuming and expensive process of translating subtitles for video content. As content creators ourselves, we experienced firsthand the challenges of reaching international audiences.")}
             </p>
             <p className="text-muted-foreground leading-relaxed">
-              We saw an opportunity to leverage cutting-edge AI technology to solve this problem. By combining 
-              advanced machine learning with intuitive design, we created a platform that makes subtitle 
-              translation not just possible, but enjoyable.
+              {tr("We saw an opportunity to leverage cutting-edge AI technology to solve this problem. By combining advanced machine learning with intuitive design, we created a platform that makes subtitle translation not just possible, but enjoyable.")}
             </p>
           </CardContent>
         </Card>
@@ -72,13 +69,12 @@ export default function AboutPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Globe className="h-5 w-5 text-primary" />
-                Global Accessibility
+                {tr("Global Accessibility")}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-muted-foreground">
-                We're committed to breaking down language barriers and making content accessible to everyone, 
-                regardless of their native language.
+                {tr("We're committed to breaking down language barriers and making content accessible to everyone, regardless of their native language.")}
               </p>
             </CardContent>
           </Card>
@@ -87,13 +83,12 @@ export default function AboutPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Award className="h-5 w-5 text-primary" />
-                Quality First
+                {tr("Quality First")}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-muted-foreground">
-                We use state-of-the-art AI models and continuously improve our algorithms to deliver 
-                the highest quality translations possible.
+                {tr("We use state-of-the-art AI models and continuously improve our algorithms to deliver the highest quality translations possible.")}
               </p>
             </CardContent>
           </Card>
@@ -102,13 +97,12 @@ export default function AboutPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Users className="h-5 w-5 text-primary" />
-                Creator-Focused
+                {tr("Creator-Focused")}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-muted-foreground">
-                Every feature we build is designed with creators in mind. We listen to feedback and 
-                continuously evolve to meet your needs.
+                {tr("Every feature we build is designed with creators in mind. We listen to feedback and continuously evolve to meet your needs.")}
               </p>
             </CardContent>
           </Card>
@@ -117,13 +111,12 @@ export default function AboutPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Heart className="h-5 w-5 text-primary" />
-                Privacy & Security
+                {tr("Privacy & Security")}
               </CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-muted-foreground">
-                Your content is precious. We limit its use to providing the requested service and explain
-                our storage and processing practices in the Privacy Policy.
+                {tr("Your content is precious. We limit its use to providing the requested service and explain our storage and processing practices in the Privacy Policy.")}
               </p>
             </CardContent>
           </Card>
@@ -134,19 +127,19 @@ export default function AboutPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Zap className="h-5 w-5 text-primary" />
-              Our Technology
+              {tr("Our Technology")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-muted-foreground leading-relaxed">
-              SubtitleBot leverages the latest advances in artificial intelligence and natural language processing:
+              {tr("SubtitleBot leverages the latest advances in artificial intelligence and natural language processing:")}
             </p>
             <ul className="list-disc list-inside space-y-2 text-muted-foreground ml-4">
-              <li>Advanced neural machine translation models for accurate translations</li>
-              <li>Context-aware processing that understands subtitle timing and formatting</li>
-              <li>Multi-language support with specialized models for different language pairs</li>
-              <li>Real-time processing with optimized infrastructure for fast results</li>
-              <li>Continuous learning from user feedback to improve translation quality</li>
+              <li>{tr("Advanced neural machine translation models for accurate translations")}</li>
+              <li>{tr("Context-aware processing that understands subtitle timing and formatting")}</li>
+              <li>{tr("Multi-language support with specialized models for different language pairs")}</li>
+              <li>{tr("Real-time processing with optimized infrastructure for fast results")}</li>
+              <li>{tr("Continuous learning from user feedback to improve translation quality")}</li>
             </ul>
           </CardContent>
         </Card>
@@ -156,13 +149,12 @@ export default function AboutPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Users className="h-5 w-5 text-primary" />
-              Our Team
+              {tr("Our Team")}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <p className="text-muted-foreground leading-relaxed">
-              SubtitleBot is based in Prague, Czech Republic. We build the product around practical subtitle
-              workflows and use customer feedback to decide what to improve next.
+              {tr("SubtitleBot is based in Prague, Czech Republic. We build the product around practical subtitle workflows and use customer feedback to decide what to improve next.")}
             </p>
           </CardContent>
         </Card>
@@ -170,26 +162,26 @@ export default function AboutPage() {
         {/* Contact CTA */}
         <Card>
           <CardHeader>
-            <CardTitle>Get in Touch</CardTitle>
+            <CardTitle>{tr("Get in Touch")}</CardTitle>
             <CardDescription>
-              Have questions or want to learn more about SubtitleBot?
+              {tr("Have questions or want to learn more about SubtitleBot?")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex flex-col sm:flex-row gap-4">
               <Button asChild>
-                <Link href="/contact">
-                  Contact Us
+                <Link href={localPath("/contact")}>
+                  {tr("Contact Us")}
                 </Link>
               </Button>
               <Button variant="outline" asChild>
-                <Link href="/translate">
-                  Try SubtitleBot
+                <Link href={localPath("/translate")}>
+                  {tr("Try SubtitleBot")}
                 </Link>
               </Button>
               <Button variant="outline" asChild>
-                <Link href="/buy-credits">
-                  Get Credits
+                <Link href={localPath("/buy-credits")}>
+                  {tr("Get Credits")}
                 </Link>
               </Button>
             </div>

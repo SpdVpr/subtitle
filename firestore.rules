@@ -44,6 +44,7 @@ service cloud.firestore {
         && request.resource.data.get('freeTranslationClaimId', '') == resource.data.get('freeTranslationClaimId', '')
         && request.resource.data.get('freeTranslationClaimedAt', null) == resource.data.get('freeTranslationClaimedAt', null)
         && request.resource.data.get('freeTranslationCompletedAt', null) == resource.data.get('freeTranslationCompletedAt', null)
+        && request.resource.data.get('registrationTracking', {}) == resource.data.get('registrationTracking', {})
         && request.resource.data.get('usage', {}) == resource.data.get('usage', {});
     }
 

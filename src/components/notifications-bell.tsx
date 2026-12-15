@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/hooks/useAuth'
@@ -17,6 +18,8 @@ interface Notification {
 }
 
 export default function NotificationsBell() {
+  const { tr, localPath } = useSite()
+
   const { user } = useAuth()
   const [notifications, setNotifications] = useState<Notification[]>([])
   const [unreadCount, setUnreadCount] = useState(0)
@@ -115,7 +118,7 @@ export default function NotificationsBell() {
           setIsOpen(!isOpen)
         }}
         className="relative p-2 text-gray-600 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
-        aria-label="Notifications"
+        aria-label={tr("Notifications")}
       >
         <svg
           className="w-6 h-6"
@@ -154,11 +157,11 @@ export default function NotificationsBell() {
             <div className="px-4 py-3 border-b border-gray-200 dark:border-gray-700">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-                  Notifications
+                  {tr("Notifications")}
                 </h3>
                 {unreadCount > 0 && (
                   <span className="text-sm text-gray-500 dark:text-gray-400">
-                    {unreadCount} unread
+                    {unreadCount} {tr("unread")}
                   </span>
                 )}
               </div>
@@ -168,11 +171,11 @@ export default function NotificationsBell() {
             <div className="divide-y divide-gray-200 dark:divide-gray-700">
               {loading && notifications.length === 0 ? (
                 <div className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
-                  Loading...
+                  {tr("Loading...")}
                 </div>
               ) : notifications.length === 0 ? (
                 <div className="px-4 py-8 text-center text-gray-500 dark:text-gray-400">
-                  No notifications yet
+                  {tr("No notifications yet")}
                 </div>
               ) : (
                 notifications.map((notification) => (
@@ -222,26 +225,26 @@ export default function NotificationsBell() {
                           </span>
                           {notification.feedbackId && (
                             <Link
-                              href="/my-feedback"
+                              href={localPath("/my-feedback")}
                               className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
                               onClick={() => {
                                 markAsRead(notification.id)
                                 setIsOpen(false)
                               }}
                             >
-                              View feedback
+                              {tr("View feedback")}
                             </Link>
                           )}
                           {notification.url && (
                             <Link
-                              href={notification.url}
+                              href={localPath(notification.url)}
                               className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
                               onClick={() => {
                                 markAsRead(notification.id)
                                 setIsOpen(false)
                               }}
                             >
-                              Continue
+                              {tr("Continue")}
                             </Link>
                           )}
                           {!notification.read && (
@@ -249,7 +252,7 @@ export default function NotificationsBell() {
                               onClick={() => markAsRead(notification.id)}
                               className="text-xs text-blue-600 dark:text-blue-400 hover:underline"
                             >
-                              Mark as read
+                              {tr("Mark as read")}
                             </button>
                           )}
                         </div>
@@ -271,11 +274,11 @@ export default function NotificationsBell() {
             {notifications.length > 0 && (
               <div className="px-4 py-3 border-t border-gray-200 dark:border-gray-700">
                 <Link
-                  href="/my-feedback"
+                  href={localPath("/my-feedback")}
                   className="text-sm text-blue-600 dark:text-blue-400 hover:underline"
                   onClick={() => setIsOpen(false)}
                 >
-                  View all feedback
+                  {tr("View all feedback")}
                 </Link>
               </div>
             )}

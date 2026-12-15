@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import React, { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
@@ -49,6 +50,8 @@ export function SubtitleEntryEditor({
   isFloating = false,
   editorSize = { width: 800, height: 600 }
 }: SubtitleEntryEditorProps) {
+  const { tr } = useSite()
+
   const [expandedEntry, setExpandedEntry] = useState<number | null>(null)
   const [currentPage, setCurrentPage] = useState(1)
   const [entriesPerPage, setEntriesPerPage] = useState(isFloating ? 10 : 20)
@@ -89,8 +92,6 @@ export function SubtitleEntryEditor({
       setJumpToEntry('')
     }
   }, [jumpToEntry, entries.length, entriesPerPage])
-
-
 
   // Memoized helper function to get original entry
   const getOriginalEntry = useCallback((index: number) => {
@@ -150,12 +151,12 @@ export function SubtitleEntryEditor({
           <div className="flex flex-col lg:flex-row items-center justify-between gap-4">
             {/* Jump to Entry */}
             <div className="flex items-center space-x-2">
-              <Label className="text-sm font-medium">Jump to:</Label>
+              <Label className="text-sm font-medium">{tr("Jump to:")}</Label>
               <div className="flex items-center space-x-1">
                 <Hash className="h-4 w-4 text-muted-foreground" />
                 <Input
                   type="number"
-                  placeholder="Entry #"
+                  placeholder={tr("Entry #")}
                   value={jumpToEntry}
                   onChange={(e) => setJumpToEntry(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && jumpToEntryNumber()}
@@ -176,7 +177,7 @@ export function SubtitleEntryEditor({
 
             {/* Entries per page */}
             <div className="flex items-center space-x-2">
-              <Label className="text-sm font-medium">Show:</Label>
+              <Label className="text-sm font-medium">{tr("Show:")}</Label>
               <Select value={entriesPerPage.toString()} onValueChange={(value) => {
                 setEntriesPerPage(parseInt(value))
                 setCurrentPage(1)
@@ -323,7 +324,7 @@ export function SubtitleEntryEditor({
             className="flex items-center space-x-2"
           >
             <Plus className="h-4 w-4" />
-            <span>Add New Entry</span>
+            <span>{tr("Add New Entry")}</span>
           </Button>
         </div>
       )}

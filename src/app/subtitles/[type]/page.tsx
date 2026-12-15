@@ -1,3 +1,4 @@
+import { alternates } from '@/i18n/site'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { CatalogHub } from '@/components/catalog/catalog-hub'
@@ -15,7 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ type: str
   const language = catalogLanguages.find((item) => item.slug === category)
   if (language) {
     const available = (await fetchLanguageCatalogTitles(toOpenSubtitlesLanguageCodes(language.code))).length
-    return { title: `${language.name} Subtitles for Movies and TV Shows`, description: `Browse verified ${language.name} subtitle availability for popular movies and TV shows, compare releases, and open results at the source.`, robots: { index: available >= 3, follow: true }, alternates: { canonical: `/subtitles/${category}`, languages: { en: `/subtitles/${category}`, cs: `/cs/subtitles/${category}`, 'x-default': `/subtitles/${category}` } }, openGraph: { title: `${language.name} Subtitles | SubtitleBot`, description: `Browse current ${language.name} subtitle availability.`, url: `/subtitles/${category}`, images: ['/og-image-en.png'] } }
+    return { title: `${language.name} Subtitles for Movies and TV Shows`, description: `Browse verified ${language.name} subtitle availability for popular movies and TV shows, compare releases, and open results at the source.`, robots: { index: available >= 3, follow: true }, alternates: alternates(`/subtitles/${category}`, 'en'), openGraph: { title: `${language.name} Subtitles | SubtitleBot`, description: `Browse current ${language.name} subtitle availability.`, url: `/subtitles/${category}`, images: ['/og-image-en.png'] } }
   }
   const metadata: Record<string, [string, string]> = {
     movies: ['Movie Subtitles: Browse Popular Films', 'Browse a controlled catalog of movie subtitle pages with current language and release samples from OpenSubtitles.'],
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ type: str
     latest: ['Latest Titles in the Subtitle Catalog', 'Browse recently released movies and TV shows in the verified SubtitleBot starter catalog.'],
   }
   if (!metadata[category]) return {}
-  return { title: metadata[category][0], description: metadata[category][1], alternates: { canonical: `/subtitles/${category}`, languages: { en: `/subtitles/${category}`, cs: `/cs/subtitles/${category}`, 'x-default': `/subtitles/${category}` } }, openGraph: { title: metadata[category][0], description: metadata[category][1], url: `/subtitles/${category}`, images: ['/og-image-en.png'] } }
+  return { title: metadata[category][0], description: metadata[category][1], alternates: alternates(`/subtitles/${category}`, 'en'), openGraph: { title: metadata[category][0], description: metadata[category][1], url: `/subtitles/${category}`, images: ['/og-image-en.png'] } }
 }
 
 export default async function SubtitleCategoryPage({ params }: { params: Promise<{ type: string }> }) {

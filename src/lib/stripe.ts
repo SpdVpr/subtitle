@@ -141,14 +141,14 @@ export function canPerformAction(
 
     case 'api':
       return {
-        allowed: plan.limits.apiAccess || false,
-        reason: plan.limits.apiAccess ? undefined : 'API access requires Professional plan'
+        allowed: ('apiAccess' in plan.limits && plan.limits.apiAccess) || false,
+        reason: ('apiAccess' in plan.limits && plan.limits.apiAccess) ? undefined : 'API access requires Professional plan'
       }
 
     case 'whiteLabel':
       return {
-        allowed: plan.limits.whiteLabel || false,
-        reason: plan.limits.whiteLabel ? undefined : 'White-label solution requires Professional plan'
+        allowed: ('whiteLabel' in plan.limits && plan.limits.whiteLabel) || false,
+        reason: ('whiteLabel' in plan.limits && plan.limits.whiteLabel) ? undefined : 'White-label solution requires Professional plan'
       }
 
     default:

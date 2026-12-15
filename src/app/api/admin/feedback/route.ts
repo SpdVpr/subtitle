@@ -3,13 +3,14 @@ import { getAdminDb } from '@/lib/firebase-admin'
 import { requireAdmin } from '@/lib/admin-auth-server'
 
 export interface FeedbackItem {
+  rating?: unknown
   id: string
   feedback: string
   timestamp: any
   submittedAt: string
   locale: string
   url?: string
-  ipHash: string
+  ipHash?: string
   userAgent?: string
   status: 'new' | 'read' | 'resolved' | 'replied'
   priority: 'low' | 'normal' | 'high'
@@ -52,40 +53,6 @@ export async function GET(request: NextRequest) {
 
     // Get Firestore instance
     const db = getAdminDb()
-    if (!db) {
-      // Return demo data if Firestore unavailable
-      return NextResponse.json({
-        success: true,
-        feedback: [
-          {
-            id: 'demo-1',
-            feedback: 'The translation quality is amazing! Could you add support for more video formats?',
-            timestamp: new Date(),
-            submittedAt: new Date().toISOString(),
-            locale: 'en',
-            url: '/translate',
-            ipHash: 'demo-ip-1',
-            userAgent: 'Mozilla/5.0 (Demo Browser)',
-            status: 'new',
-            priority: 'normal'
-          },
-          {
-            id: 'demo-2',
-            feedback: 'Skvělá aplikace! Bylo by možné přidat podporu pro .ass soubory?',
-            timestamp: new Date(),
-            submittedAt: new Date().toISOString(),
-            locale: 'cs',
-            url: '/cs/translate',
-            ipHash: 'demo-ip-2',
-            userAgent: 'Mozilla/5.0 (Demo Browser)',
-            status: 'read',
-            priority: 'high'
-          }
-        ],
-        total: 2
-      })
-    }
-
     // Build query using Firebase Admin SDK
     let feedbackRef = db.collection('feedback')
       .orderBy('timestamp', 'desc')
@@ -106,12 +73,12 @@ export async function GET(request: NextRequest) {
       const data = doc.data()
       feedback.push({
         id: doc.id,
+        rating: data.rating,
         feedback: data.feedback,
         timestamp: data.timestamp,
         submittedAt: data.submittedAt,
         locale: data.locale || 'en',
         url: data.url,
-        ipHash: data.ipHash,
         userAgent: data.userAgent,
         status: data.status || 'new',
         priority: data.priority || 'normal',

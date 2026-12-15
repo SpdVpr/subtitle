@@ -1,5 +1,5 @@
 'use client'
-
+import { useSite } from '@/i18n/client'
 
 import { authFetch } from '@/lib/auth-fetch'
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
@@ -46,6 +46,8 @@ interface VideoSource {
 }
 
 export function VideoPlayerWithSubtitles() {
+  const { tr } = useSite()
+
   const pathname = usePathname()
   const isCzech = pathname.startsWith('/cs')
 
@@ -59,7 +61,7 @@ export function VideoPlayerWithSubtitles() {
   const [volume, setVolume] = useState(1)
   const [isMuted, setIsMuted] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
-  const intervalRef = useRef<NodeJS.Timeout>()
+  const intervalRef = useRef<NodeJS.Timeout | undefined>(undefined)
   const videoRef = useRef<HTMLVideoElement>(null)
   const videoContainerRef = useRef<HTMLDivElement>(null)
 
@@ -92,7 +94,7 @@ export function VideoPlayerWithSubtitles() {
         }))
 
         setEntries(overlayEntries)
-        toast.success(`Loaded ${overlayEntries.length} subtitles from translation${pipSubtitleFileName ? ` (${pipSubtitleFileName})` : ''}`)
+        toast.success(tr("Loaded %1 subtitles from translation%2", overlayEntries.length, pipSubtitleFileName ? ` (${pipSubtitleFileName})` : ''))
 
         // Auto-start playback for subtitle-only mode
         setIsPlaying(true)
@@ -104,7 +106,7 @@ export function VideoPlayerWithSubtitles() {
       } catch (error) {
         console.error('Failed to load subtitles from sessionStorage:', error)
         console.log('📝 Raw content that failed to parse:', pipSubtitles)
-        toast.error('Failed to load subtitles from translation')
+        toast.error(tr("Failed to load subtitles from translation"))
       }
     }
   }, [])
@@ -213,14 +215,14 @@ export function VideoPlayerWithSubtitles() {
   const handleLoadVideo = useCallback(() => {
     const source = parseVideoUrl(videoUrl)
     if (!source) {
-      toast.error('Invalid video URL. Please check the format.')
+      toast.error(tr("Invalid video URL. Please check the format."))
       return
     }
 
     setVideoSource(source)
     setCurrentTime(0)
     setIsPlaying(false)
-    toast.success(`Video loaded: ${source.type.toUpperCase()}`)
+    toast.success(tr("Video loaded: %1", source.type.toUpperCase()))
   }, [videoUrl, parseVideoUrl])
 
   // Handle file upload
@@ -232,20 +234,20 @@ export function VideoPlayerWithSubtitles() {
     const isSupported = supportedExtensions.some(ext => file.name.toLowerCase().endsWith(ext))
 
     if (!isSupported) {
-      toast.error('Please select a valid subtitle file (SRT, VTT, ASS, SSA, SUB, SBV)')
+      toast.error(tr("Please select a valid subtitle file (SRT, VTT, ASS, SSA, SUB, SBV)"))
       return
     }
 
     try {
-      toast.info('Processing subtitle file...')
+      toast.info(tr("Processing subtitle file..."))
       const subtitleFile = await SubtitleProcessor.processFile(file)
       const overlayEntries = convertToOverlayEntries(subtitleFile.entries)
       console.log('Loaded subtitle entries:', overlayEntries)
       setEntries(overlayEntries)
-      toast.success(`Loaded ${overlayEntries.length} subtitle entries`)
+      toast.success(tr("Loaded %1 subtitle entries", overlayEntries.length))
     } catch (error) {
       console.error('Failed to load subtitle file:', error)
-      toast.error('Failed to load subtitle file. Please check the format.')
+      toast.error(tr("Failed to load subtitle file. Please check the format."))
     }
   }, [convertToOverlayEntries])
 
@@ -254,9 +256,9 @@ export function VideoPlayerWithSubtitles() {
     try {
       console.log('🔍 Loading selected translation:', job.id)
 
-      const user = auth.currentUser
+      const user = auth?.currentUser
       if (!user) {
-        toast.error('Please log in to load translation results')
+        toast.error(tr("Please log in to load translation results"))
         return
       }
 
@@ -284,7 +286,7 @@ export function VideoPlayerWithSubtitles() {
       }
 
       if (!translatedContent) {
-        toast.error('No translated content available')
+        toast.error(tr("No translated content available"))
         return
       }
 
@@ -298,15 +300,15 @@ export function VideoPlayerWithSubtitles() {
         console.log(`✅ Successfully parsed ${entries.length} subtitle entries`)
         const overlayEntries = convertToOverlayEntries(entries)
         setEntries(overlayEntries)
-        toast.success(`Loaded ${overlayEntries.length} subtitles from "${job.translatedFileName || job.originalFileName}"`)
+        toast.success(tr("Loaded %1 subtitles from \"%2\"", overlayEntries.length, job.translatedFileName || job.originalFileName))
       } catch (srtError) {
         console.error('❌ Failed to parse SRT content:', srtError)
-        toast.error('Invalid SRT format in translation results')
+        toast.error(tr("Invalid SRT format in translation results"))
       }
 
     } catch (error) {
       console.error('❌ Failed to load selected translation:', error)
-      toast.error('Failed to load translation results')
+      toast.error(tr("Failed to load translation results"))
     }
   }, [convertToOverlayEntries])
 
@@ -439,15 +441,15 @@ export function VideoPlayerWithSubtitles() {
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <ExternalLink className="h-5 w-5 text-blue-600" />
-              <span>🎬 Video Player</span>
+              <span>{tr("🎬 Video Player")}</span>
             </CardTitle>
             <CardDescription>
-              Watch videos with subtitle overlay on our website
+              {tr("Watch videos with subtitle overlay on our website")}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="video-url">Video URL</Label>
+              <Label htmlFor="video-url">{tr("Video URL")}</Label>
               <Input
                 id="video-url"
                 type="url"
@@ -463,13 +465,13 @@ export function VideoPlayerWithSubtitles() {
               disabled={!videoUrl.trim()}
               className="w-full"
             >
-              Load Video
+              {tr("Load Video")}
             </Button>
 
             {videoSource && (
               <div className="flex items-center space-x-2 text-sm text-green-600 dark:text-green-400">
                 <Play className="h-4 w-4" />
-                <span>Video ready: {videoSource.type.toUpperCase()}</span>
+                <span>{tr("Video ready:")} {videoSource.type.toUpperCase()}</span>
               </div>
             )}
           </CardContent>
@@ -480,12 +482,12 @@ export function VideoPlayerWithSubtitles() {
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <Upload className="h-5 w-5 text-green-600" />
-              <span>📝 {isCzech ? 'Plovoucí titulky' : 'Subtitle Overlay'}</span>
+              <span>📝 {isCzech ? 'Plovoucí titulky' : tr("Subtitle Overlay")}</span>
             </CardTitle>
             <CardDescription>
               {isCzech
                 ? 'Použijte plovoucí titulky s jakýmkoli video zdrojem'
-                : 'Use Picture-in-Picture with any video source'
+                : tr("Use Picture-in-Picture with any video source")
               }
             </CardDescription>
           </CardHeader>
@@ -504,7 +506,7 @@ export function VideoPlayerWithSubtitles() {
             {entries.length > 0 && (
               <div className="flex items-center space-x-2 text-sm text-green-600 dark:text-green-400 mt-4">
                 <Settings className="h-4 w-4" />
-                <span>{entries.length} subtitles loaded</span>
+                <span>{entries.length} {tr("subtitles loaded")}</span>
               </div>
             )}
           </CardContent>
@@ -569,7 +571,7 @@ export function VideoPlayerWithSubtitles() {
                         variant="outline"
                         size="sm"
                         onClick={jumpToFirstSubtitle}
-                        title="Jump to first subtitle"
+                        title={tr("Jump to first subtitle")}
                       >
                         📝
                       </Button>
@@ -593,24 +595,24 @@ export function VideoPlayerWithSubtitles() {
                     {/* Subtitle Synchronization */}
                     {entries.length > 0 && (
                       <div className="flex items-center space-x-1 border-r pr-2">
-                        <span className="text-xs text-muted-foreground">Sync:</span>
+                        <span className="text-xs text-muted-foreground">{tr("Sync:")}</span>
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => adjustOffset(-100)}
-                          title="Subtitle earlier (-100ms)"
+                          title={tr("Subtitle earlier (-100ms)")}
                           className="h-6 w-6 p-0"
                         >
                           <ChevronLeft className="h-3 w-3" />
                         </Button>
                         <span className="text-xs min-w-[40px] text-center">
-                          {configuration.synchronization.offset}ms
+                          {configuration.synchronization.offset}{tr("ms")}
                         </span>
                         <Button
                           variant="ghost"
                           size="sm"
                           onClick={() => adjustOffset(100)}
-                          title="Subtitle later (+100ms)"
+                          title={tr("Subtitle later (+100ms)")}
                           className="h-6 w-6 p-0"
                         >
                           <ChevronRight className="h-3 w-3" />
@@ -641,7 +643,7 @@ export function VideoPlayerWithSubtitles() {
                         variant="outline"
                         size="sm"
                         onClick={toggleFullscreen}
-                        title={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
+                        title={isFullscreen ? tr("Exit fullscreen") : tr("Enter fullscreen")}
                       >
                         <Maximize className="h-4 w-4" />
                       </Button>
@@ -703,7 +705,6 @@ export function VideoPlayerWithSubtitles() {
             entries={entries}
             currentTime={currentTime}
           />
-
 
         </div>
       )}

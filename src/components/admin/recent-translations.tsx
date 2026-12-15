@@ -196,7 +196,7 @@ export function RecentTranslations({ onRefresh }: RecentTranslationsProps) {
             <FileText className="w-5 h-5" />
             <span>Poslední překlady</span>
             <Button
-              onClick={loadTranslations}
+              onClick={() => loadTranslations()}
               variant="outline"
               size="sm"
               className="ml-auto"

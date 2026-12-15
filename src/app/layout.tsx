@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import "./globals.css";
-import { Header } from "@/components/layout/header";
-import { Footer } from "@/components/layout/footer";
+import "./cinema.css";
 import { Providers } from "@/components/providers/providers"
 import { Toaster } from "sonner"
 import { CookieBannerWrapper } from "@/components/cookie-banner-wrapper"
@@ -15,10 +14,10 @@ import { TrafficTracker } from "@/components/analytics/traffic-tracker"
 
 export const metadata: Metadata = {
   title: {
-    default: "SubtitleBot - AI-Powered Subtitle Translation | 100+ Languages",
+    default: "SubtitleBot - AI-Powered Subtitle Translation | 94 Languages",
     template: "%s | SubtitleBot"
   },
-  description: "Professional AI subtitle translation supporting 100+ languages. Translate your first complete subtitle file free, with no card or subscription required.",
+  description: "Professional AI subtitle translation supporting 94 languages. Translate your first complete subtitle file free, with no card or subscription required.",
   keywords: [
     // Core translation terms
     "subtitle translation",
@@ -91,8 +90,8 @@ export const metadata: Metadata = {
   },
   metadataBase: new URL((process.env.NEXT_PUBLIC_APP_URL || 'https://www.subtitlebot.com').replace(/\/$/, '')),
   openGraph: {
-    title: "SubtitleBot - AI-Powered Subtitle Translation | 100+ Languages",
-    description: "Professional AI subtitle translation supporting 100+ languages. First complete subtitle file free.",
+    title: "SubtitleBot - AI-Powered Subtitle Translation | 94 Languages",
+    description: "Professional AI subtitle translation supporting 94 languages. First complete subtitle file free.",
     siteName: "SubtitleBot",
     images: [
       {
@@ -107,7 +106,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: "SubtitleBot - AI-Powered Subtitle Translation | 100+ Languages",
+    title: "SubtitleBot - AI-Powered Subtitle Translation | 94 Languages",
     description: "Professional AI subtitle translation. First complete subtitle file free.",
     images: ['/og-image-en.png'],
   },

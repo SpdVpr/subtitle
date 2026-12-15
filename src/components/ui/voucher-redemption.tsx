@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -20,6 +21,8 @@ interface VoucherRedemptionProps {
 }
 
 export function VoucherRedemption({ onRedemptionSuccess }: VoucherRedemptionProps) {
+  const { tr } = useSite()
+
   const { user } = useAuth()
   const [voucherCode, setVoucherCode] = useState('')
   const [loading, setLoading] = useState(false)
@@ -28,12 +31,12 @@ export function VoucherRedemption({ onRedemptionSuccess }: VoucherRedemptionProp
 
   const handleRedemption = async () => {
     if (!user?.uid) {
-      setError('Please log in to redeem vouchers')
+      setError(tr("Please log in to redeem vouchers"))
       return
     }
 
     if (!voucherCode.trim()) {
-      setError('Please enter a voucher code')
+      setError(tr("Please enter a voucher code"))
       return
     }
 
@@ -76,7 +79,7 @@ export function VoucherRedemption({ onRedemptionSuccess }: VoucherRedemptionProp
 
     } catch (error: any) {
       console.error('Voucher redemption error:', error)
-      setError(error.message || 'Failed to redeem voucher')
+      setError(error.message || tr("Failed to redeem voucher"))
     } finally {
       setLoading(false)
     }
@@ -110,17 +113,17 @@ export function VoucherRedemption({ onRedemptionSuccess }: VoucherRedemptionProp
       <CardHeader>
         <CardTitle className="flex items-center space-x-2">
           <Gift className="w-5 h-5 text-primary" />
-          <span>Have a Voucher?</span>
+          <span>{tr("Have a Voucher?")}</span>
         </CardTitle>
         <CardDescription>
-          Redeem your voucher code to get free credits
+          {tr("Redeem your voucher code to get free credits")}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="flex space-x-2">
           <div className="flex-1">
             <Input
-              placeholder="Enter voucher code (e.g., ABCD-EFGH-IJKL)"
+              placeholder={tr("Enter voucher code (e.g., ABCD-EFGH-IJKL)")}
               value={voucherCode}
               onChange={handleInputChange}
               onKeyPress={handleKeyPress}
@@ -136,12 +139,12 @@ export function VoucherRedemption({ onRedemptionSuccess }: VoucherRedemptionProp
             {loading ? (
               <>
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Redeeming...
+                {tr("Redeeming...")}
               </>
             ) : (
               <>
                 <Ticket className="w-4 h-4 mr-2" />
-                Redeem
+                {tr("Redeem")}
               </>
             )}
           </Button>
@@ -166,9 +169,9 @@ export function VoucherRedemption({ onRedemptionSuccess }: VoucherRedemptionProp
         )}
 
         <div className="text-xs text-muted-foreground">
-          <p>• Voucher codes are case-insensitive</p>
-          <p>• Each voucher can only be used once per account</p>
-          <p>• Credits from vouchers never expire</p>
+          <p>{tr("• Voucher codes are case-insensitive")}</p>
+          <p>{tr("• Each voucher can only be used once per account")}</p>
+          <p>{tr("• Credits from vouchers never expire")}</p>
         </div>
       </CardContent>
     </Card>

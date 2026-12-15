@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import React, { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
@@ -29,14 +30,15 @@ export function PictureInPictureSubtitles({
   onTimeUpdate,
   onPlayStateChange
 }: PictureInPictureSubtitlesProps) {
+  const { tr } = useSite()
+
   const [isPipActive, setIsPipActive] = useState(false)
   const [pipSupported, setPipSupported] = useState(false)
   const [isClient, setIsClient] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
-  const animationRef = useRef<number>()
+  const animationRef = useRef<number | undefined>(undefined)
   const currentTimeRef = useRef<number>(currentTime)
-
 
   // Update currentTime ref when prop changes
   useEffect(() => {
@@ -83,8 +85,6 @@ export function PictureInPictureSubtitles({
       }
     })
   }, [configuration, onConfigurationChange])
-
-
 
   // Check Picture-in-Picture support
   useEffect(() => {
@@ -214,10 +214,6 @@ export function PictureInPictureSubtitles({
 
   }, [configuration.style])
 
-
-
-
-
   // Animation loop for updating subtitles
   const animate = useCallback(() => {
     if (!canvasRef.current || !isPipActive) {
@@ -262,17 +258,15 @@ export function PictureInPictureSubtitles({
     }
   }, [isPipActive, configuration.style, drawSubtitle, getCurrentEntry])
 
-
-
   // Start Picture-in-Picture
   const startPictureInPicture = useCallback(async () => {
     if (!pipSupported) {
-      toast.error('Picture-in-Picture is not supported in this browser')
+      toast.error(tr("Picture-in-Picture is not supported in this browser"))
       return
     }
 
     if (entries.length === 0) {
-      toast.error('Please load subtitles first')
+      toast.error(tr("Please load subtitles first"))
       return
     }
 
@@ -320,22 +314,22 @@ export function PictureInPictureSubtitles({
       await video.requestPictureInPicture()
 
       setIsPipActive(true)
-      toast.success('Picture-in-Picture subtitle window opened!')
+      toast.success(tr("Picture-in-Picture subtitle window opened!"))
 
       // Animation loop will start automatically via useEffect
 
     } catch (error) {
       console.error('Failed to start Picture-in-Picture:', error)
 
-      // More specific error messages
-      if (error.name === 'AbortError') {
-        toast.error('Video playback was interrupted. Please try again.')
-      } else if (error.name === 'NotSupportedError') {
-        toast.error('Picture-in-Picture is not supported for this content.')
-      } else if (error.name === 'InvalidStateError') {
-        toast.error('Cannot start Picture-in-Picture in current state.')
+      const failure = error instanceof Error ? error : new Error(String(error))
+      if (failure.name === 'AbortError') {
+        toast.error(tr("Video playback was interrupted. Please try again."))
+      } else if (failure.name === 'NotSupportedError') {
+        toast.error(tr("Picture-in-Picture is not supported for this content."))
+      } else if (failure.name === 'InvalidStateError') {
+        toast.error(tr("Cannot start Picture-in-Picture in current state."))
       } else {
-        toast.error(`Failed to open Picture-in-Picture window: ${error.message}`)
+        toast.error(tr("Failed to open Picture-in-Picture window: %1", failure.message))
       }
     }
   }, [pipSupported, entries.length, animate, getCurrentEntry, drawSubtitle])
@@ -357,7 +351,7 @@ export function PictureInPictureSubtitles({
         videoRef.current.srcObject = null
       }
 
-      toast.info('Picture-in-Picture window closed')
+      toast.info(tr("Picture-in-Picture window closed"))
     } catch (error) {
       console.error('Failed to stop Picture-in-Picture:', error)
     }
@@ -389,8 +383,6 @@ export function PictureInPictureSubtitles({
     }
   }, [animate])
 
-
-
   // Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -405,15 +397,15 @@ export function PictureInPictureSubtitles({
       <CardHeader className="pb-3">
         <CardTitle className="text-lg flex items-center gap-2">
           <PictureInPicture2 className="h-5 w-5" />
-          Picture-in-Picture Subtitles
+          {tr("Picture-in-Picture Subtitles")}
           {isClient && !pipSupported && (
             <Badge variant="destructive" className="text-xs">
-              Not Supported
+              {tr("Not Supported")}
             </Badge>
           )}
           {isClient && isPipActive && (
             <Badge variant="default" className="text-xs bg-green-500">
-              Active
+              {tr("Active")}
             </Badge>
           )}
         </CardTitle>
@@ -430,17 +422,15 @@ export function PictureInPictureSubtitles({
         <div className="text-sm text-muted-foreground">
           {!isClient ? (
             <>
-              Loading Picture-in-Picture support detection...
+              {tr("Loading Picture-in-Picture support detection...")}
             </>
           ) : pipSupported ? (
             <>
-              Open a floating subtitle overlay window that stays on top of any content.
-              Perfect for watching videos on any website while having subtitles always visible.
+              {tr("Open a floating subtitle overlay window that stays on top of any content. Perfect for watching videos on any website while having subtitles always visible.")}
             </>
           ) : (
             <>
-              Picture-in-Picture is not supported in this browser.
-              Try using Chrome, Edge, or Safari for the best experience.
+              {tr("Picture-in-Picture is not supported in this browser. Try using Chrome, Edge, or Safari for the best experience.")}
             </>
           )}
         </div>
@@ -448,18 +438,12 @@ export function PictureInPictureSubtitles({
         {/* Current subtitle preview */}
         {entries.length > 0 && (
           <div className="p-3 bg-muted rounded-lg">
-            <div className="text-xs text-muted-foreground mb-1">Current subtitle:</div>
+            <div className="text-xs text-muted-foreground mb-1">{tr("Current subtitle:")}</div>
             <div className="text-sm font-medium">
-              {getCurrentEntry()?.text || 'No subtitle at current time'}
+              {getCurrentEntry()?.text || tr("No subtitle at current time")}
             </div>
           </div>
         )}
-
-
-
-
-
-
 
         {/* Subtitle Testing Controls */}
         {entries.length > 0 && (
@@ -478,7 +462,7 @@ export function PictureInPictureSubtitles({
                 variant="outline"
                 size="sm"
                 onClick={jumpToFirstSubtitle}
-                title="Jump to first subtitle"
+                title={tr("Jump to first subtitle")}
               >
                 📝
               </Button>
@@ -502,25 +486,25 @@ export function PictureInPictureSubtitles({
             {/* Subtitle Synchronization */}
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-4">
-                <span className="text-sm font-medium">Sync Control:</span>
+                <span className="text-sm font-medium">{tr("Sync Control:")}</span>
                 <div className="flex items-center space-x-1">
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => adjustOffset(-100)}
-                    title="Subtitle earlier (-100ms)"
+                    title={tr("Subtitle earlier (-100ms)")}
                     className="h-8 w-8 p-0"
                   >
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
                   <span className="text-sm min-w-[60px] text-center font-mono">
-                    {configuration.synchronization.offset}ms
+                    {configuration.synchronization.offset}{tr("ms")}
                   </span>
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => adjustOffset(100)}
-                    title="Subtitle later (+100ms)"
+                    title={tr("Subtitle later (+100ms)")}
                     className="h-8 w-8 p-0"
                   >
                     <ChevronRight className="h-4 w-4" />
@@ -533,7 +517,7 @@ export function PictureInPictureSubtitles({
                   variant="outline"
                   size="sm"
                   onClick={() => adjustOffset(-1000)}
-                  title="1 second earlier"
+                  title={tr("1 second earlier")}
                 >
                   -1s
                 </Button>
@@ -541,7 +525,7 @@ export function PictureInPictureSubtitles({
                   variant="outline"
                   size="sm"
                   onClick={() => adjustOffset(1000)}
-                  title="1 second later"
+                  title={tr("1 second later")}
                 >
                   +1s
                 </Button>
@@ -549,9 +533,9 @@ export function PictureInPictureSubtitles({
                   variant="outline"
                   size="sm"
                   onClick={() => adjustOffset(-configuration.synchronization.offset)}
-                  title="Reset sync"
+                  title={tr("Reset sync")}
                 >
-                  Reset
+                  {tr("Reset")}
                 </Button>
               </div>
             </div>
@@ -564,12 +548,12 @@ export function PictureInPictureSubtitles({
                   fontSize: `${configuration.style.fontSize}px`,
                   fontFamily: configuration.style.fontFamily,
                   fontWeight: configuration.style.fontWeight,
-                  color: configuration.style.textColor,
+                  color: configuration.style.color,
                   textShadow: configuration.style.textShadow ? '2px 2px 4px rgba(0,0,0,0.8)' : 'none',
                   lineHeight: 1.4
                 }}
               >
-                {getCurrentEntry()?.text || 'No subtitle at current time'}
+                {getCurrentEntry()?.text || tr("No subtitle at current time")}
               </div>
             </div>
           </div>
@@ -589,19 +573,19 @@ export function PictureInPictureSubtitles({
             {isPipActive ? (
               <>
                 <X className="h-5 w-5 mr-2" />
-                Close Overlay Window
+                {tr("Close Overlay Window")}
               </>
             ) : (
               <>
                 <PictureInPicture2 className="h-5 w-5 mr-2" />
-                🚀 Open Overlay Window
+                {tr("🚀 Open Overlay Window")}
               </>
             )}
           </Button>
 
           {entries.length > 0 && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <span>{entries.length} subtitles loaded</span>
+              <span>{entries.length} {tr("subtitles loaded")}</span>
               {isPlaying ? (
                 <Play className="h-3 w-3 text-green-500" />
               ) : (
@@ -623,9 +607,9 @@ export function PictureInPictureSubtitles({
 
         {/* Browser compatibility info */}
         <div className="text-xs text-muted-foreground border-t pt-3">
-          <strong>Browser Support:</strong> Chrome 70+, Edge 79+, Safari 13.1+
+          <strong>{tr("Browser Support:")}</strong> {tr("Chrome 70+, Edge 79+, Safari 13.1+")}
           <br />
-          <strong>Note:</strong> The floating window will show subtitles synchronized with your current playback time.
+          <strong>{tr("Note:")}</strong> {tr("The floating window will show subtitles synchronized with your current playback time.")}
         </div>
       </CardContent>
     </Card>

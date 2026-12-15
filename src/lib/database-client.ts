@@ -83,7 +83,7 @@ export class UserService {
       creditsBalance,
       creditsTotalPurchased,
       freeTranslationUsed: false,
-      registrationTracking: options?.registrationTracking,
+      ...(options?.registrationTracking ? {registrationTracking:options.registrationTracking} : {}),
       preferences: {
         defaultAiService: 'google',
         emailNotifications: true,
@@ -198,7 +198,7 @@ export class AnalyticsService {
         updatedAt: serverTimestamp()
       })
     } else {
-      const newEntry: AnalyticsEntry = {
+      const newEntry = {
         id: entryId,
         userId,
         date: today,

@@ -1,11 +1,14 @@
+import { serverSite } from '@/i18n/server'
 import { pageMetadata } from '@/lib/seo'
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ArrowLeft, Cookie, Shield, Settings, BarChart3, Globe } from "lucide-react"
 
-export default function CookiePolicyPage() {
-  const lastUpdated = "December 25, 2024"
+export default async function CookiePolicyPage({ params }: { params: Promise<{ locale?: string }> }) {
+  const { tr, localPath } = serverSite((await params).locale)
+
+  const lastUpdated = tr("December 25, 2024")
 
   return (
     <div className="min-h-screen bg-background">
@@ -13,18 +16,18 @@ export default function CookiePolicyPage() {
         {/* Header */}
         <div className="mb-8">
           <Button variant="ghost" asChild className="mb-4">
-            <Link href="/" className="flex items-center gap-2">
+            <Link href={localPath("/")} className="flex items-center gap-2">
               <ArrowLeft className="h-4 w-4" />
-              Back to Home
+              {tr("Back to Home")}
             </Link>
           </Button>
           <div className="text-center">
             <div className="flex items-center justify-center gap-2 mb-4">
               <Cookie className="h-8 w-8 text-primary" />
-              <h1 className="text-4xl font-bold text-foreground">Cookie Policy</h1>
+              <h1 className="text-4xl font-bold text-foreground">{tr("Cookie Policy")}</h1>
             </div>
             <p className="text-muted-foreground">
-              Last updated: {lastUpdated}
+              {tr("Last updated:")} {lastUpdated}
             </p>
           </div>
         </div>
@@ -32,17 +35,14 @@ export default function CookiePolicyPage() {
         {/* Introduction */}
         <Card className="mb-8">
           <CardHeader>
-            <CardTitle>What Are Cookies?</CardTitle>
+            <CardTitle>{tr("What Are Cookies?")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-muted-foreground leading-relaxed">
-              Cookies are small text files that are stored on your device when you visit our website. 
-              They help us provide you with a better experience by remembering your preferences and 
-              understanding how you use our service.
+              {tr("Cookies are small text files that are stored on your device when you visit our website. They help us provide you with a better experience by remembering your preferences and understanding how you use our service.")}
             </p>
             <p className="text-muted-foreground leading-relaxed">
-              This Cookie Policy explains what cookies we use, why we use them, and how you can 
-              control them.
+              {tr("This Cookie Policy explains what cookies we use, why we use them, and how you can control them.")}
             </p>
           </CardContent>
         </Card>
@@ -53,28 +53,27 @@ export default function CookiePolicyPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Settings className="h-5 w-5 text-primary" />
-                Essential Cookies
+                {tr("Essential Cookies")}
               </CardTitle>
               <CardDescription>
-                Required for the website to function properly
+                {tr("Required for the website to function properly")}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <p className="text-muted-foreground leading-relaxed">
-                These cookies are necessary for our website to work correctly. They enable core 
-                functionality such as security, network management, and accessibility.
+                {tr("These cookies are necessary for our website to work correctly. They enable core functionality such as security, network management, and accessibility.")}
               </p>
               <div className="bg-muted/50 p-4 rounded-lg">
-                <h4 className="font-semibold text-foreground mb-2">Examples:</h4>
+                <h4 className="font-semibold text-foreground mb-2">{tr("Examples:")}</h4>
                 <ul className="list-disc list-inside space-y-1 text-sm text-muted-foreground">
-                  <li>Authentication cookies to keep you logged in</li>
-                  <li>Security cookies to prevent fraud</li>
-                  <li>Load balancing cookies for optimal performance</li>
-                  <li>Session cookies for form submissions</li>
+                  <li>{tr("Authentication cookies to keep you logged in")}</li>
+                  <li>{tr("Security cookies to prevent fraud")}</li>
+                  <li>{tr("Load balancing cookies for optimal performance")}</li>
+                  <li>{tr("Session cookies for form submissions")}</li>
                 </ul>
               </div>
               <p className="text-sm text-muted-foreground">
-                <strong>Can be disabled:</strong> No - these are essential for the website to function
+                <strong>{tr("Can be disabled:")}</strong> {tr("No - these are essential for the website to function")}
               </p>
             </CardContent>
           </Card>
@@ -83,29 +82,27 @@ export default function CookiePolicyPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <BarChart3 className="h-5 w-5 text-primary" />
-                Analytics Cookies
+                {tr("Analytics Cookies")}
               </CardTitle>
               <CardDescription>
-                Help us understand how visitors use our website
+                {tr("Help us understand how visitors use our website")}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <p className="text-muted-foreground leading-relaxed">
-                These cookies collect information about how you use our website, such as which 
-                pages you visit and how long you spend on each page. This helps us improve 
-                our service.
+                {tr("These cookies collect information about how you use our website, such as which pages you visit and how long you spend on each page. This helps us improve our service.")}
               </p>
               <div className="bg-muted/50 p-4 rounded-lg">
-                <h4 className="font-semibold text-foreground mb-2">Examples:</h4>
+                <h4 className="font-semibold text-foreground mb-2">{tr("Examples:")}</h4>
                 <ul className="list-disc list-inside space-y-1 text-sm text-muted-foreground">
-                  <li>Google Analytics cookies</li>
-                  <li>Page view tracking</li>
-                  <li>User journey analysis</li>
-                  <li>Performance monitoring</li>
+                  <li>{tr("Google Analytics cookies")}</li>
+                  <li>{tr("Page view tracking")}</li>
+                  <li>{tr("User journey analysis")}</li>
+                  <li>{tr("Performance monitoring")}</li>
                 </ul>
               </div>
               <p className="text-sm text-muted-foreground">
-                <strong>Can be disabled:</strong> Yes - through your browser settings or our cookie preferences
+                <strong>{tr("Can be disabled:")}</strong> {tr("Yes - through your browser settings or our cookie preferences")}
               </p>
             </CardContent>
           </Card>
@@ -114,28 +111,27 @@ export default function CookiePolicyPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
                 <Settings className="h-5 w-5 text-primary" />
-                Functional Cookies
+                {tr("Functional Cookies")}
               </CardTitle>
               <CardDescription>
-                Remember your preferences and settings
+                {tr("Remember your preferences and settings")}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <p className="text-muted-foreground leading-relaxed">
-                These cookies remember choices you make to improve your experience, such as 
-                your preferred language or theme settings.
+                {tr("These cookies remember choices you make to improve your experience, such as your preferred language or theme settings.")}
               </p>
               <div className="bg-muted/50 p-4 rounded-lg">
-                <h4 className="font-semibold text-foreground mb-2">Examples:</h4>
+                <h4 className="font-semibold text-foreground mb-2">{tr("Examples:")}</h4>
                 <ul className="list-disc list-inside space-y-1 text-sm text-muted-foreground">
-                  <li>Theme preference (light/dark mode)</li>
-                  <li>Language selection</li>
-                  <li>Recently used features</li>
-                  <li>User interface preferences</li>
+                  <li>{tr("Theme preference (light/dark mode)")}</li>
+                  <li>{tr("Language selection")}</li>
+                  <li>{tr("Recently used features")}</li>
+                  <li>{tr("User interface preferences")}</li>
                 </ul>
               </div>
               <p className="text-sm text-muted-foreground">
-                <strong>Can be disabled:</strong> Yes - but some features may not work as expected
+                <strong>{tr("Can be disabled:")}</strong> {tr("Yes - but some features may not work as expected")}
               </p>
             </CardContent>
           </Card>
@@ -146,30 +142,30 @@ export default function CookiePolicyPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Globe className="h-5 w-5 text-primary" />
-              Third-Party Cookies
+              {tr("Third-Party Cookies")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-muted-foreground leading-relaxed">
-              We use some third-party services that may set their own cookies:
+              {tr("We use some third-party services that may set their own cookies:")}
             </p>
             <div className="space-y-4">
               <div className="border-l-4 border-primary pl-4">
-                <h4 className="font-semibold text-foreground">Google Analytics</h4>
+                <h4 className="font-semibold text-foreground">{tr("Google Analytics")}</h4>
                 <p className="text-sm text-muted-foreground">
-                  Helps us understand website usage and improve our service.
+                  {tr("Helps us understand website usage and improve our service.")}
                 </p>
               </div>
               <div className="border-l-4 border-primary pl-4">
                 <h4 className="font-semibold text-foreground">Stripe</h4>
                 <p className="text-sm text-muted-foreground">
-                  Processes payments securely and prevents fraud.
+                  {tr("Processes payments securely and prevents fraud.")}
                 </p>
               </div>
               <div className="border-l-4 border-primary pl-4">
                 <h4 className="font-semibold text-foreground">Firebase</h4>
                 <p className="text-sm text-muted-foreground">
-                  Provides authentication and database services.
+                  {tr("Provides authentication and database services.")}
                 </p>
               </div>
             </div>
@@ -181,33 +177,33 @@ export default function CookiePolicyPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Shield className="h-5 w-5 text-primary" />
-              Managing Your Cookie Preferences
+              {tr("Managing Your Cookie Preferences")}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-muted-foreground leading-relaxed">
-              You have several options for managing cookies:
+              {tr("You have several options for managing cookies:")}
             </p>
             <div className="space-y-4">
               <div>
-                <h4 className="font-semibold text-foreground mb-2">Browser Settings</h4>
+                <h4 className="font-semibold text-foreground mb-2">{tr("Browser Settings")}</h4>
                 <p className="text-sm text-muted-foreground mb-2">
-                  Most browsers allow you to control cookies through their settings:
+                  {tr("Most browsers allow you to control cookies through their settings:")}
                 </p>
                 <ul className="list-disc list-inside space-y-1 text-sm text-muted-foreground ml-4">
-                  <li>Block all cookies</li>
-                  <li>Block third-party cookies only</li>
-                  <li>Delete cookies when you close your browser</li>
-                  <li>Get notified when cookies are set</li>
+                  <li>{tr("Block all cookies")}</li>
+                  <li>{tr("Block third-party cookies only")}</li>
+                  <li>{tr("Delete cookies when you close your browser")}</li>
+                  <li>{tr("Get notified when cookies are set")}</li>
                 </ul>
               </div>
               <div>
-                <h4 className="font-semibold text-foreground mb-2">Our Cookie Preferences</h4>
+                <h4 className="font-semibold text-foreground mb-2">{tr("Our Cookie Preferences")}</h4>
                 <p className="text-sm text-muted-foreground mb-3">
-                  You can manage your cookie preferences for our website specifically:
+                  {tr("You can manage your cookie preferences for our website specifically:")}
                 </p>
                 <Button variant="outline" size="sm">
-                  Manage Cookie Preferences
+                  {tr("Manage Cookie Preferences")}
                 </Button>
               </div>
             </div>
@@ -217,21 +213,21 @@ export default function CookiePolicyPage() {
         {/* Contact */}
         <Card>
           <CardHeader>
-            <CardTitle>Questions About Cookies?</CardTitle>
+            <CardTitle>{tr("Questions About Cookies?")}</CardTitle>
             <CardDescription>
-              If you have any questions about our use of cookies, please contact us.
+              {tr("If you have any questions about our use of cookies, please contact us.")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex flex-col sm:flex-row gap-4">
               <Button asChild>
-                <Link href="/contact">
-                  Contact Us
+                <Link href={localPath("/contact")}>
+                  {tr("Contact Us")}
                 </Link>
               </Button>
               <Button variant="outline" asChild>
-                <Link href="/privacy">
-                  Privacy Policy
+                <Link href={localPath("/privacy")}>
+                  {tr("Privacy Policy")}
                 </Link>
               </Button>
             </div>

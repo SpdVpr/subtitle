@@ -14,7 +14,7 @@ export const COLLECTIONS = {
 // Configuration
 export const TRACKING_CONFIG = {
   // Credits
-  DEFAULT_CREDITS: 0, // New users receive one free Standard file, not credits
+  DEFAULT_CREDITS: 0, // The server checks the shared first-file allowance.
   SUSPICIOUS_CREDITS: 0,
   VERY_HIGH_SUSPICIOUS_CREDITS: 0, // No credits for very high suspicious registrations
 
@@ -94,7 +94,7 @@ export async function checkRegistration(
     const duplicateFingerprintCount = fingerprintSnapshot.size
 
     if (duplicateFingerprintCount > 0) {
-      const fingerprintScore = Math.min(50, duplicateFingerprintCount * 25)
+      const fingerprintScore = TRACKING_CONFIG.SUSPICIOUS_THRESHOLD
       suspiciousScore += fingerprintScore
       reasons.push(`${duplicateFingerprintCount} previous registration(s) from this browser`)
     }

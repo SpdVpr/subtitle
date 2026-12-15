@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
@@ -10,13 +11,15 @@ import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/hooks/useAuth'
 
-const forgotPasswordSchema = z.object({
-  email: z.string().email('Invalid email address'),
+const forgotPasswordSchema = (tr: (text: string) => string) => z.object({
+  email: z.string().email(tr('Invalid email address')),
 })
 
-type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>
+type ForgotPasswordFormData = z.infer<ReturnType<typeof forgotPasswordSchema>>
 
 export function ForgotPasswordForm() {
+  const { tr, localPath } = useSite()
+
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
@@ -27,7 +30,7 @@ export function ForgotPasswordForm() {
     handleSubmit,
     formState: { errors },
   } = useForm<ForgotPasswordFormData>({
-    resolver: zodResolver(forgotPasswordSchema),
+    resolver: zodResolver(forgotPasswordSchema(tr)),
   })
 
   const onSubmit = async (data: ForgotPasswordFormData) => {
@@ -38,7 +41,7 @@ export function ForgotPasswordForm() {
       await resetPassword(data.email)
       setSuccess(true)
     } catch (error: any) {
-      setError(error.message || 'Failed to send reset email')
+      setError(error.message || tr("Failed to send reset email"))
     } finally {
       setIsLoading(false)
     }
@@ -48,14 +51,14 @@ export function ForgotPasswordForm() {
     return (
       <Card className="w-full max-w-md mx-auto">
         <CardHeader>
-          <CardTitle>Check Your Email</CardTitle>
+          <CardTitle>{tr("Check Your Email")}</CardTitle>
           <CardDescription>
-            We've sent a password reset link to your email address.
+            {tr("We've sent a password reset link to your email address.")}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Button asChild className="w-full">
-            <Link href="/login">Back to Sign In</Link>
+            <Link href={localPath("/login")}>{tr("Back to Sign In")}</Link>
           </Button>
         </CardContent>
       </Card>
@@ -65,21 +68,21 @@ export function ForgotPasswordForm() {
   return (
     <Card className="w-full max-w-md mx-auto">
       <CardHeader>
-        <CardTitle>Reset Password</CardTitle>
+        <CardTitle>{tr("Reset Password")}</CardTitle>
         <CardDescription>
-          Enter your email address and we'll send you a link to reset your password
+          {tr("Enter your email address and we'll send you a link to reset your password")}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-2">
             <label htmlFor="email" className="text-sm font-medium">
-              Email
+              {tr("Email")}
             </label>
             <Input
               id="email"
               type="email"
-              placeholder="Enter your email"
+              placeholder={tr("Enter your email")}
               {...register('email')}
               disabled={isLoading}
             />
@@ -95,13 +98,13 @@ export function ForgotPasswordForm() {
           )}
 
           <Button type="submit" className="w-full" disabled={isLoading}>
-            {isLoading ? 'Sending...' : 'Send Reset Link'}
+            {isLoading ? tr("Sending...") : tr("Send Reset Link")}
           </Button>
 
           <p className="text-center text-sm text-gray-600 dark:text-muted-foreground">
-            Remember your password?{' '}
-            <Link href="/login" className="text-blue-600 dark:text-blue-400 hover:underline">
-              Sign in
+            {tr("Remember your password?")}{' '}
+            <Link href={localPath("/login")} className="text-blue-600 dark:text-blue-400 hover:underline">
+              {tr("Sign in")}
             </Link>
           </p>
         </form>

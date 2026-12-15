@@ -192,7 +192,7 @@ function CzechDashboardPageInner() {
                         <ArrowRight className="w-4 h-4" />
                       </Link>
                     </Button>
-                    <Button variant="outline" asChild className="w-full justify-between bg-gradient-to-r from-blue-50 to-purple-50 hover:from-blue-100 hover:to-purple-100 border-blue-200 text-blue-700 hover:text-blue-800 dark:from-blue-950 dark:to-purple-950 dark:border-blue-800 dark:text-blue-300 dark:hover:text-blue-200">
+                    <Button variant="outline" asChild className="w-full justify-between">
                       <Link href="/cs/feedback">
                         <span className="flex items-center gap-2">
                           <MessageSquare className="w-4 h-4" />

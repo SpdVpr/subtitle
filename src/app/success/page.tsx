@@ -1,214 +1,130 @@
 'use client'
 
-
-import { useEffect, useState, Suspense } from 'react'
-import { useSearchParams, useRouter } from 'next/navigation'
-import { useAuth } from '@/hooks/useAuth'
-import { useCredits } from '@/contexts/credits-context'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { CheckCircle, ArrowRight, Sparkles, Coins, Zap } from 'lucide-react'
+import { Suspense, useEffect, useRef, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
+import { CheckCircle, CircleHelp, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useSite } from '@/i18n/client'
+import { useAuth } from '@/hooks/useAuth'
+import { authFetch } from '@/lib/auth-fetch'
 import { trackPurchase } from '@/lib/analytics'
+import { track } from '@/lib/traffic/client'
+import { checkoutKey, pendingKey, purchaseChannel, resumeSelection, validSession } from '@/lib/credit-purchase'
+import { CreditsDisplay } from '@/components/ui/credits-display'
 
-function SuccessPageInner() {
-  const { user } = useAuth()
-  const { refreshCredits } = useCredits()
-  const searchParams = useSearchParams()
+type Receipt = { credits: number; amount: number; currency: string }
+type Status = 'waiting' | 'pending' | 'confirmed'
+
+function PurchaseReturn() {
+  const { tr, localPath, uiLocale } = useSite()
+  const { user, loading } = useAuth()
+  const params = useSearchParams()
   const router = useRouter()
-  const [isLoading, setIsLoading] = useState(true)
-
-  const credits = searchParams.get('credits')
-  const amount = searchParams.get('amount')
-  const sessionId = searchParams.get('session_id')
-  const success = searchParams.get('success')
-  const payment = searchParams.get('payment')
-  const chargeId = searchParams.get('charge_id') || searchParams.get('invoice_id')
-
-  // Parse amount - handle both numeric and placeholder values
-  const packagePrice = (creditValue: number) => ({ 100: 1, 500: 5, 1200: 10, 2500: 20 }[creditValue] || 0)
-  const parsedAmount = amount && amount !== '{CHECKOUT_SESSION_TOTAL_AMOUNT}'
-    ? parseInt(amount) / 100
-    : credits ? packagePrice(parseInt(credits)) : null
+  const id = params.get('session_id')
+  const cancelled = params.get('cancelled') === '1'
+  const separate = params.get('separate') === '1'
+  const [attempt, setAttempt] = useState(0)
+  const [status, setStatus] = useState<Status>('waiting')
+  const [receipt, setReceipt] = useState<Receipt>()
+  const [resume, setResume] = useState('')
+  const reported = useRef(false)
+  const uid = user?.uid
 
   useEffect(() => {
-    let mounted = true
-
-    // Credits are granted server-side by the verified Stripe/OpenNode webhooks.
-    // The success page only reflects the result — it must NOT grant credits itself.
-    // (Poll a few times so the balance shows up once the webhook has processed.)
-    if (user && mounted) {
-      refreshCredits()
-      const poll = setInterval(() => {
-        if (mounted) refreshCredits()
-      }, 1500)
-      setTimeout(() => clearInterval(poll), 9000)
-    }
-
-    // Simulate loading for better UX
-    const timer = setTimeout(() => {
-      if (mounted) {
-        setIsLoading(false)
+    if (!uid || cancelled || !validSession(id)) return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    const delays = [1000, 1500, 2000, 3000, 5000, 7500, 10000]
+    let step = 0
+    setStatus('waiting')
+    setReceipt(undefined)
+    setResume('')
+    async function check() {
+      let confirmed: Receipt | undefined
+      try {
+        const response = await authFetch('/api/stripe/credit-checkout?session_id=' + encodeURIComponent(id!), {
+          cache: 'no-store', signal: controller.signal,
+        })
+        if (response.status === 200) confirmed = (await response.json()).receipt
+      } catch { /* The webhook or network may still be catching up. */ }
+      if (controller.signal.aborted) return
+      if (!confirmed) {
+        if (step < delays.length) timer = setTimeout(check, delays[step++])
+        else {
+          setStatus('pending')
+          track('payment_pending')
+        }
+        return
       }
-    }, 3000) // Allow webhook processing
-
-    return () => {
-      mounted = false
-      clearTimeout(timer)
+      setReceipt(confirmed)
+      setStatus('confirmed')
+      if (!reported.current) {
+        reported.current = true
+        trackPurchase(id!, confirmed.amount, confirmed.currency)
+        window.dispatchEvent(new CustomEvent('refreshCredits'))
+        try {
+          const channel = new BroadcastChannel(purchaseChannel)
+          channel.postMessage('confirmed')
+          channel.close()
+        } catch {}
+      }
+      if (!separate) {
+        try {
+          const selected = resumeSelection(sessionStorage.getItem(checkoutKey), sessionStorage.getItem(pendingKey), uid!, id!, Date.now())
+          if (selected) {
+            const path = localPath('/translate?resumed=1&selection=' + encodeURIComponent(selected))
+            setResume(path)
+            timer = setTimeout(() => router.replace(path), 2500)
+          }
+        } catch {}
+      }
     }
-  }, [user, payment, chargeId, credits])
+    void check()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [uid, id, cancelled, separate, attempt, localPath, router])
 
-  useEffect(() => {
-    // Payment Link redirects without {CHECKOUT_SESSION_ID} carry no id, so count only a
-    // fresh arrival from checkout (not a reload or back/forward) under a generated id.
-    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
-    const transactionId = sessionId || chargeId ||
-      (credits && navigation?.type === 'navigate' ? `pl_${credits}_${Date.now()}` : null)
-    if (!success || !transactionId || !parsedAmount) return
-    const key = `subtitlebot_purchase_tracked_${transactionId}`
-    if (sessionStorage.getItem(key)) return
-    trackPurchase(transactionId, parsedAmount, 'USD')
-    sessionStorage.setItem(key, '1')
-  }, [success, sessionId, chargeId, parsedAmount, credits])
-
-  if (!success) {
-    router.push('/buy-credits')
-    return null
-  }
-
-  const handleContinue = () => {
-    router.push('/translate')
-  }
-
-  const handleRefreshCredits = async () => {
-    if (user) {
-      await refreshCredits()
-    }
-  }
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-green-50 to-blue-50 flex items-center justify-center">
-        <Card className="w-full max-w-md">
-          <CardContent className="p-8 text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600 mx-auto mb-4"></div>
-            <h2 className="text-xl font-semibold mb-2">Processing your purchase...</h2>
-            <p className="text-gray-600">Please wait while we add credits to your account.</p>
-          </CardContent>
-        </Card>
-      </div>
-    )
-  }
-
+  const legacy = !validSession(id)
+  const waiting = !cancelled && (loading || (!!uid && !legacy && status === 'waiting'))
+  const paid = !cancelled && !!uid && !legacy && status === 'confirmed' && !!receipt
+  const heading = cancelled ? tr('Payment cancelled') : waiting ? tr('Checking your payment…')
+    : !uid ? tr('Sign In') : legacy ? tr('Current Balance:')
+    : paid ? tr('Payment successful') : tr('Waiting for confirmation')
   return (
-    <div className="min-h-screen bg-gradient-to-br from-green-50 to-blue-50 dark:from-background dark:to-card flex items-center justify-center p-4">
-      <Card className="w-full max-w-lg">
-        <CardHeader className="text-center pb-4">
-          <div className="mx-auto mb-4 p-3 bg-green-100 dark:bg-green-900/30 rounded-full w-fit">
-            <CheckCircle className="h-8 w-8 text-green-600 dark:text-green-400" />
-          </div>
-          <CardTitle className="text-2xl font-bold text-gray-900 dark:text-foreground">
-            🎉 Credits Added Successfully!
-          </CardTitle>
-        </CardHeader>
-
-        <CardContent className="space-y-6">
-          <div className="text-center">
-            <div className="flex items-center justify-center space-x-2 mb-4">
-              <Coins className="h-8 w-8 text-yellow-500" />
-              <span className="text-3xl font-bold text-green-600">
-                {credits ? `+${parseInt(credits).toLocaleString()}` : '+500'}
-              </span>
-              <span className="text-lg text-muted-foreground">credits</span>
-            </div>
-            {parsedAmount && (
-              <p className="text-sm text-muted-foreground mb-4">
-                Payment of ${parsedAmount.toFixed(2)} processed successfully
-              </p>
-            )}
-            {sessionId && (
-              <p className="text-xs text-muted-foreground mb-4">
-                Session ID: {sessionId}
-              </p>
-            )}
-            <h3 className="text-lg font-semibold mb-2">Payment Successful!</h3>
-            <p className="text-gray-600 dark:text-muted-foreground mb-4">
-              Your credits have been added to your account. You can now:
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            <div className="flex items-center space-x-3">
-              <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0" />
-              <span className="text-sm text-gray-700 dark:text-foreground">Translate subtitle files with AI</span>
-            </div>
-            <div className="flex items-center space-x-3">
-              <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0" />
-              <span className="text-sm text-gray-700 dark:text-foreground">Use Premium Context AI features</span>
-            </div>
-            <div className="flex items-center space-x-3">
-              <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0" />
-              <span className="text-sm text-gray-700 dark:text-foreground">Process multiple files in batch</span>
-            </div>
-            <div className="flex items-center space-x-3">
-              <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0" />
-              <span className="text-sm text-gray-700 dark:text-foreground">Credits never expire</span>
-            </div>
-          </div>
-
-          <div className="bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800/30 rounded-lg p-4">
-            <h4 className="font-semibold text-blue-900 dark:text-blue-300 mb-2 flex items-center gap-2">
-              <Zap className="h-4 w-4" />
-              Ready to Start Translating?
-            </h4>
-            <ul className="text-sm text-blue-800 dark:text-blue-300 space-y-1">
-              <li>• Upload your subtitle files (.srt, .vtt, .ass)</li>
-              <li>• Choose your target language</li>
-              <li>• Let our AI do the translation magic</li>
-              <li>• Download your translated subtitles</li>
-            </ul>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-3">
-            <Button
-              onClick={handleContinue}
-              className="flex-1 flex items-center justify-center space-x-2"
-            >
-              <Zap className="h-4 w-4" />
-              <span>Start Translating</span>
-              <ArrowRight className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="outline"
-              asChild
-              className="flex-1"
-            >
-              <Link href="/dashboard">
-                View Dashboard
-              </Link>
-            </Button>
-          </div>
-
-
-
-          <div className="text-center">
-            <p className="text-xs text-gray-500 dark:text-muted-foreground">
-              Need help? Contact our support team at{' '}
-              <a href="mailto:support@subtitlebot.com" className="text-blue-600 dark:text-blue-400 hover:underline">
-                support@subtitlebot.com
-              </a>
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+    <main className="mx-auto max-w-lg px-4 py-10 sm:py-20">
+      <section className="space-y-5 rounded-2xl border bg-card p-5 text-center shadow-sm sm:p-8" aria-live="polite">
+        {waiting ? <Loader2 className="mx-auto h-10 w-10 animate-spin text-primary" />
+          : paid ? <CheckCircle className="mx-auto h-12 w-12 text-emerald-600" />
+          : <CircleHelp className="mx-auto h-10 w-10 text-muted-foreground" />}
+        <h1 className="text-2xl font-bold">{heading}</h1>
+        {paid && receipt && <p className="text-lg font-semibold text-emerald-700 dark:text-emerald-300">
+          +{tr('%1 credits', receipt.credits.toLocaleString(uiLocale))} · <bdi>{receipt.amount} USD</bdi>
+        </p>}
+        {!waiting && uid && !cancelled && (legacy || paid) && <CreditsDisplay className="justify-center" showBuyButton={false} />}
+        {!waiting && uid && legacy && !cancelled && <Button variant="outline" className="min-h-11 w-full"
+          onClick={() => window.dispatchEvent(new CustomEvent('refreshCredits'))}>{tr('Check again')}</Button>}
+        {!waiting && !uid && !cancelled && <Button asChild className="h-auto min-h-11 w-full">
+          <Link href={localPath('/login?redirect=' + encodeURIComponent(localPath('/success') + '?' + params.toString()))}>{tr('Sign In')}</Link>
+        </Button>}
+        {!waiting && uid && !legacy && !cancelled && !paid && <>
+          <p className="text-sm text-muted-foreground">{tr('We have not confirmed this payment yet. Check again before paying a second time.')}</p>
+          <Button className="min-h-11 w-full" onClick={() => setAttempt(n => n + 1)}>{tr('Check again')}</Button>
+          <Link href={localPath('/contact')} className="block text-sm text-primary underline">{tr('Contact Us')}</Link>
+        </>}
+        {resume && paid && <>
+          <p>{tr('Taking you back to your translation...')}</p>
+          <Button className="min-h-11 w-full" onClick={() => router.replace(resume)}>{tr('Continue now')}</Button>
+        </>}
+        {separate && (paid || cancelled) && <p>{tr('Return to the original tab to continue with your files.')}</p>}
+        {!separate && !resume && !waiting && uid && (legacy || paid || cancelled) && <Button asChild className="min-h-11 w-full">
+          <Link href={localPath('/translate')}>{tr('Translate subtitles')}</Link>
+        </Button>}
+        {!waiting && uid && <Link className="block text-sm text-primary underline" href={localPath('/dashboard#translations')}>{tr('Dashboard')}</Link>}
+      </section>
+    </main>
   )
 }
 
 export default function SuccessPage() {
-  return (
-    <Suspense fallback={null}>
-      <SuccessPageInner />
-    </Suspense>
-  )
+  return <Suspense fallback={null}><PurchaseReturn /></Suspense>
 }

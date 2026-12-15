@@ -23,7 +23,7 @@ export async function GET(req: NextRequest) {
     console.log('📊 Working Analytics API called:', { userId, period })
 
     // Step 1: Try to get real data
-    let realJobs = []
+    let realJobs: import('@/lib/database-admin').UserAnalyticsJob[] = []
     let hasRealData = false
     
     try {
@@ -79,7 +79,7 @@ export async function GET(req: NextRequest) {
             jobDate = job.createdAt.toDate()
           } else if (job.createdAt) {
             // String or other format
-            jobDate = new Date(job.createdAt)
+            jobDate = new Date(String(job.createdAt))
           } else {
             // Fallback to current date
             jobDate = new Date()
@@ -129,7 +129,7 @@ export async function GET(req: NextRequest) {
               timestamp = job.createdAt.toDate()
             } else if (job.createdAt) {
               // String or other format
-              timestamp = new Date(job.createdAt)
+              timestamp = new Date(String(job.createdAt))
             } else {
               // Fallback to current date
               timestamp = new Date()

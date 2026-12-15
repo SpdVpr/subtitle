@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAdminDb } from '@/lib/firebase-admin'
-import { TRACKING_CONFIG } from '@/lib/registration-tracking'
+import { trialThreshold } from '@/lib/registration-policy'
 import { requireAdmin } from '@/lib/admin-auth-server'
 
 export async function GET(request: NextRequest) {
@@ -23,11 +23,14 @@ export async function GET(request: NextRequest) {
       return {
         id: doc.id,
         ...data,
+        // Show the current eligibility threshold for older duplicate records
+        // without rewriting historical scores in Firestore.
+        suspiciousScore: Math.max(Number(data.suspiciousScore || 0), data.duplicateFingerprintCount > 0 ? trialThreshold : 0),
         createdAt: data.createdAt?.toDate?.()?.toISOString() || null,
       }
     })
     const suspiciousRows = all
-      .filter((row: any) => Number(row.suspiciousScore || 0) >= TRACKING_CONFIG.SUSPICIOUS_THRESHOLD)
+      .filter(row => row.suspiciousScore >= trialThreshold)
       .sort((a: any, b: any) => Number(b.suspiciousScore || 0) - Number(a.suspiciousScore || 0))
     const suspicious = suspiciousRows.length
     const totalScore = all.reduce((sum: number, row: any) => sum + Number(row.suspiciousScore || 0), 0)

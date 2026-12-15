@@ -75,9 +75,9 @@ export function RegistrationMonitoring() {
       <Alert>
         <Info className="h-4 w-4" />
         <AlertDescription>
-          <strong>Anti-Abuse System:</strong> Automaticky detekuje podezřelé registrace na základě IP adresy a browser fingerprinting.
+          <strong>Ochrana prvního souboru zdarma</strong> porovnává otisk prohlížeče, e-mailovou schránku a IP adresu.
           <br />
-          <strong>Free trial:</strong> Score 0–49 způsobilý • 50–99 bez free trialu • 100 registrace blokována
+          Opakovaný otisk znamená nejméně 50 bodů i při změně IP. Samotná společná síť nárok neruší. Shoda nemusí znamenat stejnou osobu.
         </AlertDescription>
       </Alert>
 
@@ -183,7 +183,7 @@ export function RegistrationMonitoring() {
         <CardHeader>
           <CardTitle>Suspicious Registrations</CardTitle>
           <CardDescription>
-            Registrace se suspicious score ≥ 50 (bez bezplatného prvního souboru)
+            Registrace s alespoň 50 body podle současných pravidel. Historické záznamy zůstávají beze změny.
           </CardDescription>
         </CardHeader>
         <CardContent>

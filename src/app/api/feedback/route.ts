@@ -120,11 +120,6 @@ export async function POST(request: NextRequest) {
 
     // Spam detection
     if (isSpam(validatedData.feedback, validatedData.userAgent)) {
-      console.log('Spam detected:', {
-        feedback: validatedData.feedback.substring(0, 100),
-        userAgent: validatedData.userAgent,
-        ip: clientKey
-      })
       return NextResponse.json(
         { error: 'Invalid feedback content.' },
         { status: 400 }
@@ -156,9 +151,9 @@ export async function POST(request: NextRequest) {
         timestamp: new Date(),
         submittedAt: validatedData.timestamp,
         locale: validatedData.locale || 'en',
-        url: validatedData.url,
-        ipHash: clientKey, // Store hashed IP for privacy
-        userAgent: validatedData.userAgent,
+        url: validatedData.url?.split(/[?#]/)[0]?.slice(0,200) || null,
+
+
         status: 'new', // new, read, resolved, replied
         priority: 'normal', // low, normal, high
         // User identification (verified token, or anonymous contact email)
@@ -172,16 +167,7 @@ export async function POST(request: NextRequest) {
       console.log('📝 Feedback saved to Firestore successfully')
     } catch (dbError) {
       console.error('Failed to save feedback to database:', dbError)
-      // Fallback: log to console if Firestore unavailable
-      console.log('📝 New feedback received (Firestore unavailable):', {
-        feedback: validatedData.feedback,
-        timestamp: validatedData.timestamp,
-        locale: validatedData.locale || 'en',
-        url: validatedData.url,
-        ip: clientKey,
-        userAgent: validatedData.userAgent
-      })
-      // Continue anyway - don't fail the request
+      return NextResponse.json({success:false,error:'Feedback could not be saved'},{status:503})
     }
 
     // Track feedback in analytics

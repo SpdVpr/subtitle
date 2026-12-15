@@ -349,10 +349,7 @@ export function UserActivityTable({ users, onRefresh }: UserActivityTableProps) 
                           📄 {Number(user?.translationsCount || 0).toLocaleString()}
                         </span>
                         {Number(user?.translationsCount || 0) > 0 && (
-                          <Info
-                            className="h-3 w-3 text-gray-400 dark:text-muted-foreground cursor-help"
-                            title={`Total subtitle files translated by this user`}
-                          />
+                          <span title="Total subtitle files translated by this user"><Info className="h-3 w-3 text-gray-400 dark:text-muted-foreground cursor-help" /></span>
                         )}
                       </div>
                       {Number(user?.translationsCount || 0) > 0 && (

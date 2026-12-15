@@ -28,6 +28,12 @@ The script accepts English or Czech GSC column labels and prints keyword cluster
 
 ## Quality gates for catalog expansion
 
+The December 2026 catalog contains 74 films, 25 series, 2 season pages and 12 episodes. Its 14 language pages use a fixed sample of 12 titles, independent of the number of interface languages. The popular page ranks views from the last 14 complete Prague days. It falls back to the December sample when the daily summaries are unavailable.
+
+Run `npm run test:catalog`, `npm run test:locales` and `npm run test:import` for offline checks. Run `npm run check:catalog` separately to check current availability through OpenSubtitles. It requires the existing server API key and only requests metadata. Each detail page requires one search, plus a second search if the initial sample is too small or lacks an English source file. Transient errors may cause retries.
+
+Add verified seasons and episodes to the list in `src/lib/subtitle-catalog.ts`. Preserve the parent series IMDb ID and check each episode's own IMDb ID, season and number. Keep new descriptions and language notes in all six translation dictionaries. The root language remains English. Avoid indexing arbitrary date, language or episode filters. Check language pages separately for at least three matching titles before adding them to the sitemap.
+
 A catalog URL may be indexed only when:
 
 - the provider request succeeded;

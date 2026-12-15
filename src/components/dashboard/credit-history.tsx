@@ -1,5 +1,5 @@
 'use client'
-
+import { useSite } from '@/i18n/client'
 
 import { authFetch } from '@/lib/auth-fetch'
 import { useState, useEffect } from 'react'
@@ -44,6 +44,8 @@ interface CreditHistoryProps {
 }
 
 export function CreditHistory({ showHeader = true }: CreditHistoryProps) {
+  const { tr } = useSite()
+
   const { user } = useAuth()
   const [transactions, setTransactions] = useState<CreditTransaction[]>([])
   const [loading, setLoading] = useState(true)
@@ -72,7 +74,7 @@ export function CreditHistory({ showHeader = true }: CreditHistoryProps) {
       setTransactions(processedTransactions)
     } catch (err) {
       console.error('Failed to load credit history:', err)
-      setError(err instanceof Error ? err.message : 'Failed to load credit history')
+      setError(err instanceof Error ? err.message : tr("Failed to load credit history"))
     } finally {
       setLoading(false)
     }
@@ -125,10 +127,10 @@ export function CreditHistory({ showHeader = true }: CreditHistoryProps) {
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
             <TrendingUp className="w-5 h-5 text-primary" />
-            <span>Credit History</span>
+            <span>{tr("Credit History")}</span>
           </CardTitle>
           <CardDescription>
-            Track your credit transactions and usage
+            {tr("Track your credit transactions and usage")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -144,7 +146,7 @@ export function CreditHistory({ showHeader = true }: CreditHistoryProps) {
         <p className="text-muted-foreground mb-4">{error}</p>
         <Button onClick={loadCreditHistory} variant="outline">
           <RefreshCw className="w-4 h-4 mr-2" />
-          Try Again
+          {tr("Try Again")}
         </Button>
       </div>
     )
@@ -158,10 +160,10 @@ export function CreditHistory({ showHeader = true }: CreditHistoryProps) {
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
             <TrendingUp className="w-5 h-5 text-primary" />
-            <span>Credit History</span>
+            <span>{tr("Credit History")}</span>
           </CardTitle>
           <CardDescription>
-            Track your credit transactions and usage
+            {tr("Track your credit transactions and usage")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -176,9 +178,9 @@ export function CreditHistory({ showHeader = true }: CreditHistoryProps) {
       {transactions.length === 0 ? (
           <div className="text-center py-8">
             <Calendar className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
-            <p className="text-muted-foreground">No credit transactions yet</p>
+            <p className="text-muted-foreground">{tr("No credit transactions yet")}</p>
             <p className="text-sm text-muted-foreground mt-2">
-              Your credit purchases, voucher redemptions, and usage will appear here
+              {tr("Your credit purchases, voucher redemptions, and usage will appear here")}
             </p>
           </div>
         ) : (
@@ -204,20 +206,20 @@ export function CreditHistory({ showHeader = true }: CreditHistoryProps) {
                     <div className="flex items-center space-x-2 text-sm text-muted-foreground">
                       <span>{formatDistanceToNow(transaction.createdAt, { addSuffix: true })}</span>
                       {transaction.voucherDetails && (
-                        <span>• Voucher: {transaction.voucherDetails.voucherCode}</span>
+                        <span>{tr("• Voucher:")} {transaction.voucherDetails.voucherCode}</span>
                       )}
                       {transaction.adminEmail && (
-                        <span>• Admin adjustment</span>
+                        <span>{tr("• Admin adjustment")}</span>
                       )}
                     </div>
                   </div>
                 </div>
                 <div className="text-right">
                   <div className={`font-bold ${getTransactionColor(transaction)}`}>
-                    {formatAmount(transaction.amount, transaction.type)} credits
+                    {formatAmount(transaction.amount, transaction.type)} {tr("credits")}
                   </div>
                   <div className="text-sm text-muted-foreground">
-                    Balance: {transaction.balanceAfter}
+                    {tr("Balance:")} {transaction.balanceAfter}
                   </div>
                 </div>
               </div>
@@ -238,10 +240,10 @@ export function CreditHistory({ showHeader = true }: CreditHistoryProps) {
           <div>
             <CardTitle className="flex items-center space-x-2">
               <TrendingUp className="w-5 h-5 text-primary" />
-              <span>Credit History</span>
+              <span>{tr("Credit History")}</span>
             </CardTitle>
             <CardDescription>
-              Track your credit transactions and usage
+              {tr("Track your credit transactions and usage")}
             </CardDescription>
           </div>
           <Button onClick={loadCreditHistory} variant="outline" size="sm">

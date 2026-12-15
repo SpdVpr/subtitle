@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
@@ -39,6 +40,8 @@ export function SearchAndReplacePanel({
   entries,
   onEntriesChange
 }: SearchAndReplacePanelProps) {
+  const { tr } = useSite()
+
   const [searchTerm, setSearchTerm] = useState('')
   const [replaceTerm, setReplaceTerm] = useState('')
   const [caseSensitive, setCaseSensitive] = useState(false)
@@ -122,16 +125,16 @@ export function SearchAndReplacePanel({
       }
 
       onEntriesChange(newEntries)
-      toast.success('Text replaced')
+      toast.success(tr("Text replaced"))
     } catch (error) {
-      toast.error('Invalid search pattern')
+      toast.error(tr("Invalid search pattern"))
     }
   }
 
   // Replace all matches
   const replaceAll = () => {
     if (matches.length === 0) {
-      toast.error('No matches found')
+      toast.error(tr("No matches found"))
       return
     }
 
@@ -165,9 +168,9 @@ export function SearchAndReplacePanel({
       })
 
       onEntriesChange(newEntries)
-      toast.success(`Replaced ${matches.length} matches in ${affectedEntries.size} entries`)
+      toast.success(tr("Replaced %1 matches in %2 entries", matches.length, affectedEntries.size))
     } catch (error) {
-      toast.error('Invalid search pattern')
+      toast.error(tr("Invalid search pattern"))
     }
   }
 
@@ -188,26 +191,26 @@ export function SearchAndReplacePanel({
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
             <Search className="h-5 w-5" />
-            <span>Find & Replace</span>
+            <span>{tr("Find & Replace")}</span>
           </CardTitle>
           <CardDescription>
-            Search and replace text across all subtitle entries
+            {tr("Search and replace text across all subtitle entries")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label>Search for</Label>
+              <Label>{tr("Search for")}</Label>
               <Input
-                placeholder="Enter search term..."
+                placeholder={tr("Enter search term...")}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
               />
             </div>
             <div className="space-y-2">
-              <Label>Replace with</Label>
+              <Label>{tr("Replace with")}</Label>
               <Input
-                placeholder="Enter replacement..."
+                placeholder={tr("Enter replacement...")}
                 value={replaceTerm}
                 onChange={(e) => setReplaceTerm(e.target.value)}
               />
@@ -220,33 +223,33 @@ export function SearchAndReplacePanel({
               <Checkbox
                 id="case-sensitive"
                 checked={caseSensitive}
-                onCheckedChange={setCaseSensitive}
+                onCheckedChange={value => setCaseSensitive(value === true)}
               />
-              <Label htmlFor="case-sensitive" className="text-sm">Case sensitive</Label>
+              <Label htmlFor="case-sensitive" className="text-sm">{tr("Case sensitive")}</Label>
             </div>
             <div className="flex items-center space-x-2">
               <Checkbox
                 id="whole-words"
                 checked={wholeWords}
-                onCheckedChange={setWholeWords}
+                onCheckedChange={value => setWholeWords(value === true)}
               />
-              <Label htmlFor="whole-words" className="text-sm">Whole words only</Label>
+              <Label htmlFor="whole-words" className="text-sm">{tr("Whole words only")}</Label>
             </div>
             <div className="flex items-center space-x-2">
               <Checkbox
                 id="use-regex"
                 checked={useRegex}
-                onCheckedChange={setUseRegex}
+                onCheckedChange={value => setUseRegex(value === true)}
               />
-              <Label htmlFor="use-regex" className="text-sm">Regular expressions</Label>
+              <Label htmlFor="use-regex" className="text-sm">{tr("Regular expressions")}</Label>
             </div>
             <div className="flex items-center space-x-2">
               <Checkbox
                 id="preview-mode"
                 checked={previewMode}
-                onCheckedChange={setPreviewMode}
+                onCheckedChange={value => setPreviewMode(value === true)}
               />
-              <Label htmlFor="preview-mode" className="text-sm">Preview mode</Label>
+              <Label htmlFor="preview-mode" className="text-sm">{tr("Preview mode")}</Label>
             </div>
           </div>
 
@@ -258,12 +261,12 @@ export function SearchAndReplacePanel({
               className="flex items-center space-x-2"
             >
               <ReplaceAll className="h-4 w-4" />
-              <span>Replace All ({matches.length})</span>
+              <span>{tr("Replace All (")}{matches.length})</span>
             </Button>
             
             {matches.length > 0 && (
               <Badge variant="secondary">
-                {matches.length} matches found
+                {matches.length} {tr("matches found")}
               </Badge>
             )}
           </div>
@@ -275,10 +278,10 @@ export function SearchAndReplacePanel({
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
             <Zap className="h-5 w-5" />
-            <span>Quick Fixes</span>
+            <span>{tr("Quick Fixes")}</span>
           </CardTitle>
           <CardDescription>
-            Common text corrections
+            {tr("Common text corrections")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -309,8 +312,8 @@ export function SearchAndReplacePanel({
           <CardHeader>
             <CardTitle className="flex items-center space-x-2">
               <Eye className="h-5 w-5" />
-              <span>Search Results</span>
-              <Badge variant="secondary">{matches.length} matches</Badge>
+              <span>{tr("Search Results")}</span>
+              <Badge variant="secondary">{matches.length} {tr("matches")}</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -323,7 +326,7 @@ export function SearchAndReplacePanel({
                   >
                     <div className="flex-1 min-w-0">
                       <div className="text-sm text-muted-foreground mb-1">
-                        Entry #{match.entryIndex + 1}
+                        {tr("Entry #")}{match.entryIndex + 1}
                       </div>
                       <div className="font-mono text-sm break-all">
                         {match.beforeText}
@@ -334,7 +337,7 @@ export function SearchAndReplacePanel({
                       </div>
                       {previewMode && replaceTerm && (
                         <div className="font-mono text-sm text-green-600 dark:text-green-400 mt-1">
-                          Preview: {match.beforeText}
+                          {tr("Preview:")} {match.beforeText}
                           <span className="bg-green-200 dark:bg-green-800 px-1 rounded">
                             {replaceTerm}
                           </span>

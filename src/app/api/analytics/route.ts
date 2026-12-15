@@ -202,7 +202,7 @@ export async function GET(req: NextRequest) {
           jobDate = job.createdAt.toDate()
         } else if (job.createdAt) {
           // String or other format
-          jobDate = new Date(job.createdAt)
+          jobDate = new Date(String(job.createdAt))
         } else {
           // Fallback to current date
           jobDate = new Date()
@@ -254,7 +254,7 @@ export async function GET(req: NextRequest) {
             timestamp = job.createdAt.toDate()
           } else if (job.createdAt) {
             // String or other format
-            timestamp = new Date(job.createdAt)
+            timestamp = new Date(String(job.createdAt))
           } else {
             // Fallback to current date
             timestamp = new Date()

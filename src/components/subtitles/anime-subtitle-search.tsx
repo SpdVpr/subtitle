@@ -1,308 +1,184 @@
 'use client'
+import { GenerationLink } from '@/components/generation/generation-link'
 
-import { useState } from 'react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Download, ExternalLink, Calendar, Hash, Film, BookOpen, Image } from 'lucide-react'
-import { toast } from 'sonner'
-import { analytics } from '@/lib/analytics'
-import { SUPPORTED_LANGUAGES } from '@/types/subtitle'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, ChevronDown, Film, Languages, Loader2, Search, Tv } from 'lucide-react'
+import { useSite } from '@/i18n/client'
+import { MobileLanguagePicker } from '@/components/translation/mobile-language-picker'
+import { Poster } from '@/components/catalog/poster'
 import { detectPreferredLanguage } from '@/lib/subtitle-catalog-languages'
+import { SUPPORTED_LANGUAGES } from '@/types/subtitle'
+import { track } from '@/lib/traffic/client'
+import { recordSearch, searchStep } from '@/lib/traffic/finder-client'
+import { analytics } from '@/lib/analytics'
+import { rankAnime, type AnimeEntry } from '@/lib/jimaku'
+import { AnimeFiles } from './anime-files'
 
-interface JimakuEntry {
-  id: number
-  name: string
-  flags: {
-    anime: boolean
-    unverified: boolean
-    external: boolean
-    movie: boolean
-    adult: boolean
-  }
-  last_modified: string
-  creator_id?: number
-  anilist_id?: number
-  english_name?: string
-  japanese_name?: string
-  notes?: string
-}
-
-
-
-interface JimakuSearchResponse extends Array<JimakuEntry> {}
-
-// AniList image placeholder component
-const AniListImage = ({ anilistId, title, isMovie, className }: {
-  anilistId?: number,
-  title: string,
-  isMovie: boolean,
-  className?: string
-}) => {
-  // For demo purposes, we'll show a placeholder
-  // In production, you'd implement proper AniList API integration
-  return (
-    <div className={`bg-gradient-to-br from-purple-100 to-pink-100 dark:from-purple-950/30 dark:to-pink-950/30 rounded-lg flex items-center justify-center ${className}`}>
-      <div className="text-center p-2">
-        <Image className="h-8 w-8 text-purple-400 dark:text-purple-300 mx-auto mb-1" />
-        <div className="text-xs text-purple-600 dark:text-purple-300 font-medium">{isMovie ? 'Movie' : 'Anime'}</div>
-        <div className="text-xs text-purple-500 dark:text-purple-400 truncate max-w-[80px]">{title}</div>
-        {anilistId && (
-          <div className="text-xs text-purple-400 dark:text-purple-500">ID: {anilistId}</div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-const LANGUAGE_OPTIONS = [
-  { value: 'en', label: 'English' },
-  { value: 'ja', label: '日本語' },
-  { value: 'cs', label: 'Čeština' },
-  { value: 'sk', label: 'Slovenčina' },
-  { value: 'de', label: 'Deutsch' },
-  { value: 'fr', label: 'Français' },
-  { value: 'es', label: 'Español' },
-  { value: 'it', label: 'Italiano' },
-  { value: 'pt', label: 'Português' },
-  { value: 'ru', label: 'Русский' },
-  { value: 'ko', label: '한국어' },
-  { value: 'zh', label: '中文' },
+// Editorial starting points. Availability is always checked on Jimaku when selected.
+const picks = [
+  { id: 729, imdb: 22248376, title: 'Frieren', ja: '葬送のフリーレン' },
+  { id: 1073, imdb: 245429, title: 'Spirited Away', ja: '千と千尋の神隠し' },
+  { id: 846, imdb: 9335498, title: 'Demon Slayer', ja: '鬼滅の刃' },
+  { id: 1251, imdb: 13706018, title: 'Spy x Family', ja: 'スパイファミリー' },
+  { id: 1435, imdb: 2560140, title: 'Attack on Titan', ja: '進撃の巨人' },
+  { id: 712, imdb: 12343534, title: 'Jujutsu Kaisen', ja: '呪術廻戦' },
 ]
 
-// Jimaku files are mostly Japanese; the translate target is the visitor's own language.
-function preferredTargetLanguage(): string {
-  const supported = new Set(SUPPORTED_LANGUAGES.map((lang) => lang.code))
-  supported.delete('ja')
-  try {
-    const saved = window.localStorage.getItem('subtitlebot.catalog.language') || ''
-    if (supported.has(saved)) return saved
-  } catch {}
-  return detectPreferredLanguage(navigator.languages || [navigator.language], supported) || 'en'
-}
-
-export function AnimeSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 'cs' }) {
-  const isCs = locale === 'cs'
+export function AnimeSubtitleSearch({ locale, visible: tabVisible,browse }: { locale: 'cs' | 'en'; visible: boolean; browse:(query:string,language:string)=>void }) {
+  const { tr, uiLocale, localPath } = useSite()
   const [query, setQuery] = useState('')
-  const [type, setType] = useState<'anime'>('anime')
   const [language, setLanguage] = useState('en')
-  const [loading, setLoading] = useState(false)
-  const [results, setResults] = useState<JimakuEntry[]>([])
+  const [state, setState] = useState<'idle' | 'loading' | 'done' | 'error'>('idle')
+  const [searchInfo,setSearchInfo] = useState<{title:string;finder?:string}>()
+  const [results, setResults] = useState<AnimeEntry[]>([])
+  const [expanded, setExpanded] = useState<number>()
+  const [limit, setLimit] = useState(8)
+  const [kind, setKind] = useState<'all' | 'movie' | 'series'>('all')
+  const input = useRef<HTMLInputElement>(null)
+  const list = useRef<HTMLElement>(null)
+  const active = useRef<AbortController | null>(null)
+  const loading = state === 'loading'
+  const wasVisible = useRef(false)
+  useEffect(() => {
+    if (tabVisible && !wasVisible.current) track('anime_open')
+    wasVisible.current = tabVisible
+  }, [tabVisible])
 
-  const [totalCount, setTotalCount] = useState(0)
+  useEffect(() => {
+    const supported = new Set(SUPPORTED_LANGUAGES.map(item => item.code))
+    supported.delete('ja')
+    const requested = new URLSearchParams(location.search).get('targetLanguage')
+    if (requested && supported.has(requested)) { setLanguage(requested); return }
+    let saved = ''
+    try { saved = localStorage.getItem('subtitlebot.anime.language') || localStorage.getItem('subtitlebot.catalog.language') || '' } catch {}
+    const local = uiLocale === 'pt-br' ? 'pt' : uiLocale
+    setLanguage(supported.has(saved) ? saved : (local !== 'en' && supported.has(local) ? local :
+      detectPreferredLanguage(navigator.languages || [navigator.language], supported) || 'en'))
+    return () => active.current?.abort()
+  }, [uiLocale])
 
-  const handleSearch = async () => {
-    if (!query.trim()) {
-      toast.error('Enter anime title')
-      return
+  useEffect(() => {
+    if (!tabVisible && active.current) {
+      active.current.abort()
+      setState(s => s === 'loading' ? 'idle' : s)
     }
+  }, [tabVisible])
 
-    console.log('🎌 AnimeSubtitleSearch: Starting search for:', query)
-    setLoading(true)
+  function changeLanguage(value: string) {
+    setLanguage(value)
+    try { localStorage.setItem('subtitlebot.anime.language', value) } catch {}
+  }
+
+  async function search(term = query, pick?: number) {
+    const title = term.trim()
+    if (!title) { input.current?.focus(); return }
+    input.current?.blur()
+    active.current?.abort()
+    const controller = new AbortController()
+    active.current = controller
+    setQuery(title)
+    setState('loading')
+    setResults([])
+    setKind('all')
+    setExpanded(undefined)
+    setLimit(8)
     try {
-      const params = new URLSearchParams({
-        query: query.trim(),
-        limit: '50'
-      })
-
-      params.set('anime', 'true')
-
-      const response = await fetch(`/api/jimaku/search?${params}`)
-
-      if (!response.ok) {
-        const error = await response.json()
-        const errorMessage = error.details || error.error || (isCs ? 'Chyba při vyhledávání' : 'Search error')
-        throw new Error(errorMessage)
-      }
-
-      const data: JimakuSearchResponse = await response.json()
-      analytics.subtitleSearchCompleted('jimaku', language, data.length)
-      console.log('📊 Jimaku API data:', data.length, 'entries')
-
-      setResults(data)
-      setTotalCount(data.length)
-
-      if (data.length === 0) {
-        toast.info('No subtitles found')
-      } else {
-        toast.success(`Found ${data.length} ${data.length === 1 ? 'item' : 'items'}`)
-      }
-    } catch (error) {
-      console.error('Search error:', error)
-      toast.error(error instanceof Error ? error.message : (isCs ? 'Chyba při vyhledávání' : 'Search error'))
-    } finally {
-      setLoading(false)
+      const params = new URLSearchParams({ query: title, anime: 'true', limit: '50' })
+      const response = await fetch('/api/jimaku/search?' + params, { signal: controller.signal })
+      if (!response.ok) throw Error()
+      const entries = rankAnime(await response.json(), title)
+      if (controller.signal.aborted) return
+      if (pick) entries.sort((a,b) => Number(b.id === pick) - Number(a.id === pick))
+      setSearchInfo({title,finder:recordSearch({query:title,language:language || 'ja',origin:pick?'shelf':'typed',
+        anime:true, medium:'anime',title:entries.length===1 ? entries[0].english_name || entries[0].name : undefined,
+        displayed:entries.length,matched:entries.length})})
+      setResults(entries)
+      setExpanded(entries.length === 1 || pick === entries[0]?.id ? entries[0]?.id : undefined)
+      setState('done')
+      analytics.subtitleSearchCompleted('jimaku', 'ja', entries.length)
+    } catch { if (!controller.signal.aborted) setState('error') }
+    if (!controller.signal.aborted && (pick || matchMedia('(max-width: 700px)').matches)) {
+      requestAnimationFrame(() => list.current?.scrollIntoView({block:'start'}))
     }
   }
 
-  const handleDownload = (entry: JimakuEntry) => {
-    analytics.subtitleSourceOpened('jimaku')
-    window.open(`https://jimaku.cc/entry/${entry.id}`, '_blank')
-    toast.info(isCs ? 'Přesměrováváme vás na Jimaku pro zobrazení titulků' : 'Opening Jimaku to download the subtitles')
-  }
-
-  const handleTranslate = (entry: JimakuEntry) => {
-    const params = new URLSearchParams({
-      from: 'anime-search',
-      sourceLanguage: 'ja',
-      targetLanguage: preferredTargetLanguage(),
-      title: entry.english_name || entry.name,
-    })
-    window.open(`${isCs ? '/cs' : ''}/translate?${params.toString()}`, '_blank')
-  }
-
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString(isCs ? 'cs-CZ' : 'en-US')
-  }
-
-  return (
-    <div className="space-y-6">
-      {/* Search Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center space-x-2">
-            <Film className="h-5 w-5" />
-            <span>Search Anime Subtitles</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <Input
-                placeholder="Anime title..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-              />
-            </div>
-
-            <Select value={language} onValueChange={setLanguage}>
-              <SelectTrigger aria-label="Anime subtitle language">
-                <SelectValue placeholder="Language" />
-              </SelectTrigger>
-              <SelectContent>
-                {LANGUAGE_OPTIONS.map(lang => (
-                  <SelectItem key={lang.value} value={lang.value}>
-                    {lang.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex space-x-4">
-            <Button onClick={handleSearch} disabled={loading}>
-              {loading ? 'Searching...' : 'Search'}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Results */}
-      {results.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="text-lg font-semibold">
-              {isCs
-                ? `Nalezeno ${results.length} ${results.length === 1 ? 'položka' : results.length <= 4 ? 'položky' : 'položek'}`
-                : `Found ${results.length} ${results.length === 1 ? 'title' : 'titles'}`}
-            </h3>
-          </div>
-
-          <div className="space-y-4">
-            {results.map((entry) => (
-              <Card key={entry.id}>
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div className="flex items-start space-x-3">
-                      {/* AniList Thumbnail */}
-                      <AniListImage
-                        anilistId={entry.anilist_id}
-                        title={entry.name}
-                        isMovie={entry.flags.movie}
-                        className="w-16 h-24 flex-shrink-0"
-                      />
-                      <div className="space-y-2">
-                        <div className="flex items-center space-x-2">
-                          {entry.flags.movie ? (
-                            <Film className="h-4 w-4 text-blue-500" />
-                          ) : (
-                            <BookOpen className="h-4 w-4 text-green-500" />
-                          )}
-                          <h4 className="font-semibold text-lg">{entry.name}</h4>
-                        </div>
-                      {entry.english_name && entry.english_name !== entry.name && (
-                        <p className="text-sm text-muted-foreground">
-                          {entry.english_name}
-                        </p>
-                      )}
-                      {entry.japanese_name && entry.japanese_name !== entry.name && (
-                        <p className="text-sm text-muted-foreground">
-                          {entry.japanese_name}
-                        </p>
-                      )}
-                      <div className="flex flex-wrap gap-2">
-                        {entry.flags.movie && (
-                          <Badge variant="outline">
-                            Movie
-                          </Badge>
-                        )}
-                        {entry.flags.anime && (
-                          <Badge variant="outline">
-                            Anime
-                          </Badge>
-                        )}
-                        {entry.flags.external && (
-                          <Badge variant="secondary">
-                            External
-                          </Badge>
-                        )}
-                        {entry.anilist_id && (
-                          <Badge variant="outline" className="flex items-center space-x-1">
-                            <Hash className="h-3 w-3" />
-                            <span>AniList: {entry.anilist_id}</span>
-                          </Badge>
-                        )}
-                      </div>
-                        {entry.notes && (
-                          <p className="text-sm text-muted-foreground mt-2">
-                            {entry.notes}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex-shrink-0">
-                      {/* Right side content if needed */}
-                    </div>
-                  </div>
-                </CardHeader>
-
-                <CardContent>
-                  <div className="flex space-x-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleDownload(entry)}
-                      className="flex items-center space-x-1"
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                      <span>View on Jimaku</span>
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleTranslate(entry)}
-                    >
-                      {isCs ? 'Přeložit • první soubor zdarma' : 'Translate • first file free'}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
+  const movies = results.filter(item => item.flags.movie).length
+  const visible = results.filter(item => kind === 'all' || item.flags.movie === (kind === 'movie'))
+  const manual = new URLSearchParams({from:'anime-search', sourceLanguage:'ja', targetLanguage:language, manual:'1'})
+  return <div className="sb-find-content">
+    <form className="sb-search" onSubmit={event => { event.preventDefault(); void search() }}>
+      <div className="sb-search-line">
+        <label className="sb-query">
+          <Search aria-hidden="true" size={22} />
+          <input ref={input} type="search" enterKeyHint="search" aria-label={tr('Anime title...')} placeholder={tr('Anime title...')}
+            required maxLength={160} value={query} disabled={loading} onChange={event => setQuery(event.target.value)} />
+        </label>
+        <div className="sb-chooser">
+          <Languages size={19} aria-hidden="true"/>
+          <MobileLanguagePicker label={tr('Target language')} locale={locale} value={language}
+            onChange={changeLanguage} exclude="ja" disabled={loading}/>
         </div>
-      )}
-    </div>
-  )
+        <button className="sb-submit" type="submit" disabled={loading}>
+          {loading ? <Loader2 className="animate-spin" size={18}/> : null}
+          {loading ? tr('Searching...') : tr('Search')}<ArrowRight size={18}/>
+        </button>
+      </div>
+      <a className="sb-manual-link" href={localPath('/translate?' + manual)}>{tr('Already have a subtitle file?')} <ArrowRight size={16}/></a>
+    </form>
+    {state !== 'idle' && <section ref={list} className="sb-anime-results" aria-busy={loading}>
+      {loading ? <p role="status">{tr('Searching...')}</p> : state === 'error'
+        ? <p role="alert">{tr('Search error')} · Jimaku <button className="underline" onClick={() => search()}>{tr('Try again')}</button></p>
+        : results.length === 0 ? <div className="space-y-3">
+          <p role="status">{tr('No subtitles found')}. {tr('Try the English, Japanese or romanized title.')}</p>
+          {searchInfo && <button className="inline-flex min-h-11 items-center gap-2 rounded-xl border bg-card px-4 py-2 text-start font-semibold text-primary"
+            onClick={()=>{searchStep(searchInfo.finder,'switch');browse(searchInfo.title,language || 'en')}}>
+            <Film size={18}/>{tr('Search movies and TV series instead')}<ArrowRight size={17}/>
+          </button>}
+          <GenerationLink from="anime" target={language}/>
+        </div>
+        : <>
+          <div className="sb-anime-head">
+            <h2 className="sb-subhead" role="status">{tr('Results: %1', results.length)}</h2>
+            {movies > 0 && movies < results.length && <div>
+              {(['all','movie','series'] as const).map(key => <button key={key} type="button" aria-pressed={kind === key}
+                onClick={() => {setKind(key);setLimit(8);setExpanded(undefined)}}>
+                {key === 'all' ? tr('All') : key === 'movie' ? tr('Movie') + ' · ' + movies : tr('TV series') + ' · ' + (results.length - movies)}
+              </button>)}
+            </div>}
+          </div>
+          {visible.slice(0,limit).map(entry => {
+            const open = expanded === entry.id
+            const pick = picks.find(item => item.id === entry.id)
+            const title = entry.english_name || entry.name
+            const aliases = [...new Set([entry.name, entry.japanese_name])].filter(name => name && name !== title)
+            return <article className="sb-anime-row" key={entry.id}>
+              <h3>
+                <button aria-expanded={open} onClick={() => setExpanded(open ? undefined : entry.id)}>
+                  {pick ? <Poster imdbId={pick.imdb} title={title}/> :
+                    <span className="sb-anime-format">{entry.flags.movie ? <Film size={23}/> : <Tv size={23}/>}</span>}
+                  <span>
+                    <small>{entry.flags.movie ? tr('Movie') : tr('TV series')}{entry.flags.unverified ? ' · ' + tr('Unverified') : ''}</small>
+                    <strong><bdi>{title}</bdi></strong>
+                    {aliases.length > 0 && <span dir="auto">{aliases.join(' · ')}</span>}
+                  </span>
+                  <span>{tr('Files')}<ChevronDown size={18}/></span>
+                </button>
+              </h3>
+              {open && tabVisible && <AnimeFiles finder={searchInfo?.finder} entry={entry} language={language} setLanguage={changeLanguage}/>}
+            </article>
+          })}
+          {visible.length > limit && <button className="sb-show-more" onClick={() => setLimit(n => n + 12)}>{tr('Show more')}</button>}
+        </>}
+    </section>}
+    <section className="sb-shelf sb-anime-shelf">
+      <div className="sb-shelf-heading"><h2>{tr('Explore anime')}</h2></div>
+      <div className="sb-strip">
+        {picks.map(pick => <button type="button" key={pick.id} onClick={() => search(pick.title, pick.id)} disabled={loading}>
+          <Poster imdbId={pick.imdb} title={pick.title}/>
+          <strong><bdi>{pick.title}</bdi></strong>
+          <small lang="ja">{pick.ja}</small>
+        </button>)}
+      </div>
+    </section>
+  </div>
 }

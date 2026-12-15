@@ -20,6 +20,13 @@ export function getLinesForCredits(credits: number, model: TranslationModel): nu
   return Math.floor(credits / CREDIT_RATES[model]) * SUBTITLES_PER_CREDIT_BATCH
 }
 
+// Duration is used only for the pre-approved ceiling. Final billing uses
+// getTranslationCredits with the number of cues parsed on the server.
+export const AUTOMATIC_CUES_PER_MINUTE = 40
+export function automaticTranslationLimit(minutes: number, free: boolean, model: TranslationModel) {
+  return free || minutes <= 0 ? 0 : getTranslationCredits(Math.ceil(minutes) * AUTOMATIC_CUES_PER_MINUTE, model)
+}
+
 // Typical subtitle file sizes, used to express credits as something people buy:
 // a feature film is ~1,000 lines (median of real jobs), a TV episode ~500.
 export const TYPICAL_MOVIE_LINES = 1000

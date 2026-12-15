@@ -6,6 +6,7 @@ import { AuthContextType } from '@/types/auth'
 import type { UserProfile } from '@/types/database'
 import { analytics } from '@/lib/analytics'
 import { safeInternalRedirect } from '@/lib/safe-redirect'
+import { pathLocale, languageTag } from '@/i18n/site'
 import { authFetch } from '@/lib/auth-fetch'
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
@@ -201,6 +202,7 @@ export function useAuthProvider(): AuthContextType {
       const { user: firebaseUser } = await createUserWithEmailAndPassword(firebaseServices.auth, email, password)
 
       // Send email verification with custom settings
+      firebaseServices.auth.languageCode = languageTag(pathLocale(window.location.pathname))
       await sendEmailVerification(firebaseUser, {
         url: `${window.location.origin}${safeInternalRedirect(continueUrl, '/translate')}`,
         handleCodeInApp: false
@@ -263,6 +265,14 @@ export function useAuthProvider(): AuthContextType {
   }
 
   const signOut = async () => {
+    try {
+      sessionStorage.removeItem('subtitlebot_pending_translation')
+      sessionStorage.removeItem('subtitlebot.previous.v1')
+      sessionStorage.removeItem('subtitlebot.finder.v1')
+      sessionStorage.removeItem('subtitlebot.credit-return.v1')
+      sessionStorage.removeItem('subtitlebot.next-file')
+    } catch {}
+
     // Clear demo user from localStorage
     localStorage.removeItem('demoUser')
     setUser(null)
@@ -283,6 +293,7 @@ export function useAuthProvider(): AuthContextType {
       throw new Error('Firebase is not configured. Please set up your environment variables.')
     }
     const { sendPasswordResetEmail } = await import('firebase/auth')
+    firebaseServices.auth.languageCode = languageTag(pathLocale(window.location.pathname))
     await sendPasswordResetEmail(firebaseServices.auth, email)
   }
 
@@ -301,6 +312,7 @@ export function useAuthProvider(): AuthContextType {
     }
 
     const { sendEmailVerification } = await import('firebase/auth')
+    firebaseServices.auth.languageCode = languageTag(pathLocale(window.location.pathname))
     await sendEmailVerification(currentUser, {
       url: `${window.location.origin}${safeInternalRedirect(continueUrl, '/translate')}`,
       handleCodeInApp: false

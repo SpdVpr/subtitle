@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import Link from 'next/link'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -10,6 +11,8 @@ interface FeedbackWidgetProps {
 }
 
 export function FeedbackWidget({ locale = 'en' }: FeedbackWidgetProps) {
+  const { tr, localPath } = useSite()
+
   const isCzech = locale === 'cs'
   const langPrefix = isCzech ? '/cs' : ''
 
@@ -68,7 +71,7 @@ export function FeedbackWidget({ locale = 'en' }: FeedbackWidgetProps) {
           asChild 
           className="w-full bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white shadow-lg hover:shadow-xl transition-all duration-300"
         >
-          <Link href={`${langPrefix}/feedback`} className="flex items-center justify-center gap-2">
+          <Link href={localPath(`${langPrefix}/feedback`)} className="flex items-center justify-center gap-2">
             <MessageSquare className="h-4 w-4" />
             {content.buttonText}
             <ArrowRight className="h-4 w-4" />
@@ -82,7 +85,7 @@ export function FeedbackWidget({ locale = 'en' }: FeedbackWidgetProps) {
             ))}
           </div>
           <p className="text-xs text-muted-foreground">
-            {isCzech ? 'Anonymní • Rychlé • Důležité pro nás' : 'Anonymous • Quick • Important to us'}
+            {isCzech ? 'Anonymní • Rychlé • Důležité pro nás' : tr("Anonymous • Quick • Important to us")}
           </p>
         </div>
       </CardContent>

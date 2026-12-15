@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { additionalLocales, privatePaths } from './src/i18n/site'
 
 // Public assets are not content-hashed, so give them a long (not immutable)
 // shared cache: replace an asset by renaming it if it must change instantly.
@@ -7,6 +8,8 @@ const STATIC_ASSET_CACHE = 'public, max-age=2592000, stale-while-revalidate=8640
 // These rules are fixed routing metadata, not per-visitor logic. Keep them
 // in the CDN configuration instead of invoking a Node proxy for every request.
 const NO_INDEX_PATHS = [
+  ...additionalLocales.flatMap(locale => privatePaths.map(path => '/' + locale + path)),
+  '/cs/forgot-password', '/cs/success',
   '/dashboard', '/cs/dashboard', '/admin', '/analytics', '/statistics', '/cs/statistics',
   '/preview', '/cs/preview', '/success', '/verify-email', '/cs/verify-email',
   '/buy-credits', '/cs/buy-credits', '/batch', '/cs/batch', '/subtitle-popup/overlay',
@@ -16,10 +19,6 @@ const NO_INDEX_PATHS = [
 ]
 
 const nextConfig: NextConfig = {
-  // Unblock Vercel build by ignoring type and lint errors (temporary)
-  typescript: {
-    ignoreBuildErrors: true,
-  },
   poweredByHeader: false,
   compiler: {
     // Hundreds of console.log calls ship to production otherwise
@@ -51,6 +50,10 @@ const nextConfig: NextConfig = {
   ],
   async redirects() {
     return Object.entries({
+      '/null': '/subtitles-search',
+      '/cs/null': '/cs/subtitles-search',
+      '/undefined': '/subtitles-search',
+      '/cs/undefined': '/cs/subtitles-search',
       '/video-player': '/video-tools',
       '/subtitle-overlay': '/video-tools',
       '/help': '/contact',

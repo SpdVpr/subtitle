@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { TranslationJobService } from '@/lib/database-admin'
+import { TranslationJobService, UserService } from '@/lib/database-admin'
 import { verifyUser } from '@/lib/user-auth-server'
 
 export async function POST(req: NextRequest) {
@@ -57,6 +57,8 @@ export async function POST(req: NextRequest) {
     // Create translation job in database (let Firestore generate the ID)
     const jobId = await TranslationJobService.createJob({
       userId,
+      type: 'batch',
+      originalFileSize: 0, // Legacy requests have no original file bytes.
       originalFileName,
       translatedFileName,
       sourceLanguage: 'auto',

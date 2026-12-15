@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { SubtitleEditor } from '@/components/preview/subtitle-editor'
+import { pairOriginals } from '@/lib/preview-context'
 import { SubtitleProcessor } from '@/lib/subtitle-processor'
 import { 
   ArrowLeft, 
@@ -64,14 +65,9 @@ export default function CzechPreviewPage() {
 
       // Parse translated content
       const translatedParsed = SubtitleProcessor.parseSRT(storedTranslatedContent)
-      setTranslatedEntries(translatedParsed)
-
-      // Parse original content if available
-      if (storedOriginalContent) {
-        const originalParsed = SubtitleProcessor.parseSRT(storedOriginalContent)
-        setOriginalEntries(originalParsed)
-      }
-
+      const sources = storedOriginalContent ? SubtitleProcessor.parseSubtitleFile(storedOriginalContent, data.originalFile || 'original.srt') : []
+      setOriginalEntries(sources)
+      setTranslatedEntries(pairOriginals(translatedParsed, sources))
     } catch (error) {
       console.error('Chyba při načítání dat náhledu:', error)
       toast.error('Chyba při načítání dat náhledu')
@@ -83,7 +79,7 @@ export default function CzechPreviewPage() {
     if (!previewData) return
 
     try {
-      const updatedContent = SubtitleProcessor.generateSRT(translatedEntries, previewData.targetLanguage)
+      const updatedContent = SubtitleProcessor.generateSRT(translatedEntries)
       sessionStorage.setItem('translatedContent', updatedContent)
       setHasChanges(false)
       toast.success('Změny uloženy')
@@ -97,7 +93,7 @@ export default function CzechPreviewPage() {
     if (!previewData) return
 
     try {
-      const content = SubtitleProcessor.generateSRT(translatedEntries, previewData.targetLanguage)
+      const content = SubtitleProcessor.generateSRT(translatedEntries)
       const blob = new Blob([content], { type: 'text/plain;charset=utf-8' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -223,9 +219,6 @@ export default function CzechPreviewPage() {
           }}
           showOriginal={showOriginal}
           onShowOriginalChange={setShowOriginal}
-          sourceLanguage={previewData.sourceLanguage}
-          targetLanguage={previewData.targetLanguage}
-          aiService={previewData.aiService}
         />
       </div>
     </div>

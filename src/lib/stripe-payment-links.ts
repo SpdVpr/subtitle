@@ -21,6 +21,7 @@ export const STRIPE_PAYMENT_LINKS: PaymentLinkConfig[] = [
   },
   {
     credits: 500,
+    priceId: 'price_1RzuC6GphIKVVnDbSwVbkpR9',
     price: 5,
     currency: 'USD',
     link: 'https://buy.stripe.com/bJe00jcnj6DL2nE1Pn6sw00',
@@ -28,6 +29,7 @@ export const STRIPE_PAYMENT_LINKS: PaymentLinkConfig[] = [
   },
   {
     credits: 1200,
+    priceId: 'price_1RzuCbGphIKVVnDbYMnLHkYu',
     price: 10,
     currency: 'USD',
     link: 'https://buy.stripe.com/dRmaEX2MJ9PXbYe2Tr6sw01',
@@ -36,12 +38,16 @@ export const STRIPE_PAYMENT_LINKS: PaymentLinkConfig[] = [
   },
   {
     credits: 2500,
+    priceId: 'price_1RzuD4GphIKVVnDbtOGf5Qlg',
     price: 20,
     currency: 'USD',
     link: 'https://buy.stripe.com/4gM6oH72Z2nv2nE65D6sw02',
     description: '🎁 +500 BONUS credits included!',
   },
 ]
+
+// Only the existing public, single-purchase packs. The legacy trial stays hidden.
+export const CREDIT_PACKS = STRIPE_PAYMENT_LINKS.filter(pack => pack.price > 1)
 
 // Helper function to get payment link by credits
 export function getPaymentLinkByCredits(credits: number): PaymentLinkConfig | undefined {

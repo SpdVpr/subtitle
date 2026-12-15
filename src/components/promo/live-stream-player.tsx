@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState } from 'react'
 import { Twitch, Youtube, Zap } from 'lucide-react'
@@ -71,6 +72,8 @@ const TEXTS = {
 }
 
 export function LiveStreamPlayer({ locale }: { locale: 'en' | 'cs' }) {
+  const { tr, localPath } = useSite()
+
   const [activeId, setActiveId] = useState<PlatformId>('twitch')
   const platform = PLATFORMS.find((p) => p.id === activeId)!
   const t = TEXTS[locale]
@@ -98,7 +101,7 @@ export function LiveStreamPlayer({ locale }: { locale: 'en' | 'cs' }) {
         <iframe
           key={platform.id}
           src={platform.embedUrl}
-          title={`UltiQuiz movie quiz live stream on ${platform.name}`}
+          title={tr("UltiQuiz movie quiz live stream on %1", platform.name)}
           className="absolute inset-0 h-full w-full border-0"
           allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
           allowFullScreen
@@ -107,7 +110,7 @@ export function LiveStreamPlayer({ locale }: { locale: 'en' | 'cs' }) {
 
       <div className="mt-4 text-center">
         <a
-          href={platform.channelUrl}
+          href={localPath(platform.channelUrl)}
           target="_blank"
           rel="noopener noreferrer"
           className={`inline-flex items-center gap-2 rounded-lg border px-5 py-2.5 font-semibold transition-all hover:shadow-lg ${platform.ctaClasses}`}

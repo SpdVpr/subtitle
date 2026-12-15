@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import React from 'react'
 import { Label } from '@/components/ui/label'
@@ -31,6 +32,8 @@ export function SubtitleStyleBar({
   configuration,
   onConfigurationChange
 }: SubtitleStyleBarProps) {
+  const { tr } = useSite()
+
   const updateStyle = (updates: Partial<OverlayConfiguration['style']>) => {
     onConfigurationChange({
       ...configuration,
@@ -43,7 +46,7 @@ export function SubtitleStyleBar({
       <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-end">
         {/* Font Size - Takes more space */}
         <div className="flex-1 min-w-[120px] space-y-2">
-          <Label className="text-xs font-medium">Size: {configuration.style.fontSize}px</Label>
+          <Label className="text-xs font-medium">{tr("Size:")} {configuration.style.fontSize}{tr("px")}</Label>
           <Slider
             value={[configuration.style.fontSize]}
             onValueChange={([value]) => updateStyle({ fontSize: value })}
@@ -56,7 +59,7 @@ export function SubtitleStyleBar({
 
         {/* Font Family - Takes more space */}
         <div className="flex-1 min-w-[140px] space-y-2">
-          <Label className="text-xs font-medium">Font</Label>
+          <Label className="text-xs font-medium">{tr("Font")}</Label>
           <Select
             value={configuration.style.fontFamily}
             onValueChange={(value) => updateStyle({ fontFamily: value })}
@@ -76,10 +79,10 @@ export function SubtitleStyleBar({
 
         {/* Font Weight - Compact */}
         <div className="min-w-[100px] space-y-2">
-          <Label className="text-xs font-medium">Weight</Label>
+          <Label className="text-xs font-medium">{tr("Weight")}</Label>
           <Select
             value={configuration.style.fontWeight}
-            onValueChange={(value) => updateStyle({ fontWeight: value })}
+            onValueChange={value => { if (value === 'normal' || value === 'bold') updateStyle({ fontWeight: value }) }}
           >
             <SelectTrigger className="text-xs h-9">
               <SelectValue />
@@ -96,13 +99,13 @@ export function SubtitleStyleBar({
 
         {/* Text Color - Compact */}
         <div className="min-w-[80px] space-y-2">
-          <Label className="text-xs font-medium">Color</Label>
+          <Label className="text-xs font-medium">{tr("Color")}</Label>
           <input
             type="color"
             value={configuration.style.color}
             onChange={(e) => updateStyle({ color: e.target.value })}
             className="w-full h-9 rounded border cursor-pointer"
-            title="Choose text color"
+            title={tr("Choose text color")}
           />
         </div>
       </div>

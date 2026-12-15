@@ -139,7 +139,7 @@ export default function CzechSubtitleEditorPage() {
     try {
       console.log('🔍 Loading selected translation:', job.id)
 
-      const user = auth.currentUser
+      const user = auth?.currentUser
       if (!user) {
         toast.error('Musíte být přihlášeni pro načtení výsledků překladu')
         return

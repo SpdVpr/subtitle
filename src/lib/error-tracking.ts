@@ -77,7 +77,7 @@ export class ErrorTracker {
       }
 
       // Log to Firestore for our own tracking
-      await ErrorLogService.logError({
+      await ErrorLogService.createLog({
         userId: context?.userId,
         jobId: context?.jobId,
         error: errorMessage,
@@ -271,9 +271,13 @@ export class ErrorTracker {
    */
   static startTransaction(name: string, operation: string) {
     if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
-      // Use startNewTrace for newer Sentry versions
-      if (typeof Sentry.startNewTrace === 'function') {
-        return Sentry.startNewTrace({ name, op: operation }, () => {})
+      if (typeof Sentry.startInactiveSpan === 'function') {
+        const span = Sentry.startInactiveSpan({ name, op: operation })
+        return {
+          setTag: (key: string, value: string) => span.setAttribute(key, value),
+          setData: (key: string, value: string | number | boolean) => span.setAttribute(key, value),
+          finish: () => span.end(),
+        }
       }
 
       // Fallback for older versions

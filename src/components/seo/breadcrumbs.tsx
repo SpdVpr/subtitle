@@ -1,3 +1,5 @@
+'use client'
+import { useSite } from '@/i18n/client'
 import Link from 'next/link'
 import { ChevronRight, Home } from 'lucide-react'
 import Script from 'next/script'
@@ -14,15 +16,17 @@ interface BreadcrumbsProps {
 }
 
 export function Breadcrumbs({ items, locale = 'en' }: BreadcrumbsProps) {
+  const { tr, localPath } = useSite()
+
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.subtitlebot.com').replace(/\/$/, '')
   const isCs = locale === 'cs'
-  const homeLabel = isCs ? 'Domů' : 'Home'
+  const homeLabel = isCs ? 'Domů' : tr("Home")
   const homeHref = isCs ? '/cs' : '/'
 
   // Add home as first item if not already present
   const allItems = [
-    { label: homeLabel, href: homeHref },
-    ...items
+    { label: homeLabel, href: localPath(homeHref) },
+    ...items.map(item => ({ ...item, label: tr(item.label), href: localPath(item.href) }))
   ]
 
   // Generate structured data for breadcrumbs
@@ -47,7 +51,7 @@ export function Breadcrumbs({ items, locale = 'en' }: BreadcrumbsProps) {
         }}
       />
       
-      <nav aria-label={isCs ? "Navigační cesta" : "Breadcrumb navigation"} className="mb-6">
+      <nav aria-label={isCs ? "Navigační cesta" : tr("Breadcrumb navigation")} className="mb-6">
         <ol className="flex items-center space-x-2 text-sm text-muted-foreground">
           {allItems.map((item, index) => (
             <li key={item.href} className="flex items-center">
@@ -65,7 +69,7 @@ export function Breadcrumbs({ items, locale = 'en' }: BreadcrumbsProps) {
                 </span>
               ) : (
                 <Link 
-                  href={item.href}
+                  href={localPath(item.href)}
                   className="hover:text-foreground transition-colors"
                 >
                   {item.label}

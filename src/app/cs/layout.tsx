@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
+import { browserMessages } from '@/i18n/server'
+import { LocaleAwareLayout } from '@/components/layout/locale-aware-layout'
+import { SiteProvider } from '@/i18n/client'
 
 // Czech section defaults. Titles, canonicals and hreflang are declared per
 // page (see src/lib/seo.ts) so nothing here cascades a wrong canonical.
 export const metadata: Metadata = {
-  description: "Profesionální AI překlad titulků ve 100+ jazycích. První kompletní soubor titulků zdarma, bez platební karty a předplatného.",
+  description: "Profesionální AI překlad titulků v 94 jazycích. První kompletní soubor titulků zdarma, bez platební karty a předplatného.",
   openGraph: {
     siteName: "SubtitleBot",
     locale: 'cs_CZ',
@@ -28,5 +31,5 @@ export default function CsLayout({
 }: {
   children: React.ReactNode
 }) {
-  return children
+  return <SiteProvider locale="cs" messages={browserMessages('cs')}><LocaleAwareLayout translated>{children}</LocaleAwareLayout></SiteProvider>
 }

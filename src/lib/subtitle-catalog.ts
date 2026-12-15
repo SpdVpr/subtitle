@@ -8,11 +8,19 @@ export interface CatalogSeed {
   imdbId: number
   tmdbId?: number
   popularity: number
+  seriesSlug?: string
+  season?: number
+  episode?: number
+  episodeTitle?: string
+  episodeImdbId?: number
   description: string
 }
 
 export interface CatalogSubtitle {
   id: string
+  fileIds: number[]
+  season?: number
+  episode?: number
   language: string
   release: string
   fps: number | null
@@ -43,6 +51,13 @@ export const catalogLanguages = [
   { code: 'hi', slug: 'hindi', name: 'Hindi', csName: 'hindštině' },
   { code: 'ar', slug: 'arabic', name: 'Arabic', csName: 'arabštině' },
   { code: 'cs', slug: 'czech', name: 'Czech', csName: 'češtině' },
+  { code: 'fr', slug: 'french', name: 'French', csName: 'francouzštině' },
+  { code: 'pt', slug: 'portuguese', name: 'Portuguese', csName: 'portugalštině' },
+  { code: 'nl', slug: 'dutch', name: 'Dutch', csName: 'nizozemštině' },
+  { code: 'de', slug: 'german', name: 'German', csName: 'němčině' },
+  { code: 'sv', slug: 'swedish', name: 'Swedish', csName: 'švédštině' },
+  { code: 'it', slug: 'italian', name: 'Italian', csName: 'italštině' },
+  { code: 'ta', slug: 'tamil', name: 'Tamil', csName: 'tamilštině' },
 ] as const
 
 export const catalogSeeds: CatalogSeed[] = [
@@ -97,7 +112,125 @@ export const catalogSeeds: CatalogSeed[] = [
   { slug: 'chernobyl', title: 'Chernobyl', year: 2019, type: 'tv', imdbId: 7366338, tmdbId: 87108, popularity: 89, description: 'Historical drama miniseries about the 1986 nuclear disaster.' },
   { slug: 'the-boys', title: 'The Boys', year: 2019, type: 'tv', imdbId: 1190634, tmdbId: 76479, popularity: 90, description: 'Superhero satire series developed by Eric Kripke.' },
   { slug: 'house-of-the-dragon', title: 'House of the Dragon', year: 2022, type: 'tv', imdbId: 11198330, tmdbId: 94997, popularity: 90, description: 'Fantasy drama and prequel to Game of Thrones.' },
+  // Catalog additions verified against OpenSubtitles on 2026-12-14.
+  { slug: "dune-1984", title: "Dune", year: 1984, type: 'movie', imdbId: 87182, tmdbId: 841, popularity: 84, description: "David Lynch’s 1984 adaptation of the story of Paul Atreides." },
+  { slug: "blade-runner-1982", title: "Blade Runner", year: 1982, type: 'movie', imdbId: 83658, tmdbId: 78, popularity: 84, description: "Rick Deckard tracks replicants in Los Angeles. Check which cut you have." },
+  { slug: "blade-runner-2049-2017", title: "Blade Runner 2049", year: 2017, type: 'movie', imdbId: 1856101, tmdbId: 335984, popularity: 84, description: "Officer K uncovers a secret that leads him to Rick Deckard." },
+  { slug: "the-hobbit-an-unexpected-journey-2012", title: "The Hobbit: An Unexpected Journey", year: 2012, type: 'movie', imdbId: 903624, tmdbId: 49051, popularity: 84, description: "Bilbo leaves the Shire with Gandalf and a company of dwarves." },
+  { slug: "the-hobbit-the-desolation-of-smaug-2013", title: "The Hobbit: The Desolation of Smaug", year: 2013, type: 'movie', imdbId: 1170358, tmdbId: 57158, popularity: 84, description: "Bilbo and the dwarves approach the Lonely Mountain and its dragon." },
+  { slug: "the-hobbit-the-battle-of-the-five-armies-2014", title: "The Hobbit: The Battle of the Five Armies", year: 2014, type: 'movie', imdbId: 2310332, tmdbId: 122917, popularity: 84, description: "The final film in the Hobbit trilogy follows the struggle for Erebor." },
+  { slug: "the-avengers-2012", title: "The Avengers", year: 2012, type: 'movie', imdbId: 848228, tmdbId: 24428, popularity: 83, description: "The Avengers assemble to defend New York from Loki." },
+  { slug: "avengers-infinity-war-2018", title: "Avengers: Infinity War", year: 2018, type: 'movie', imdbId: 4154756, tmdbId: 299536, popularity: 83, description: "Thanos searches for the Infinity Stones in the film preceding Endgame." },
+  { slug: "the-godfather-part-iii-1990", title: "The Godfather: Part III", year: 1990, type: 'movie', imdbId: 99674, tmdbId: 242, popularity: 83, description: "Michael Corleone faces his past in the third film of the trilogy." },
+  { slug: "the-prestige-2006", title: "The Prestige", year: 2006, type: 'movie', imdbId: 482571, tmdbId: 1124, popularity: 83, description: "Two London magicians compete to perform the perfect illusion." },
+  { slug: "memento-2000", title: "Memento", year: 2000, type: 'movie', imdbId: 209144, tmdbId: 77, popularity: 83, description: "Leonard uses notes and photographs to piece together his past." },
+  { slug: "dunkirk-2017", title: "Dunkirk", year: 2017, type: 'movie', imdbId: 5013056, tmdbId: 374720, popularity: 83, description: "The evacuation of Dunkirk unfolds on land, at sea and in the air." },
+  { slug: "tenet-2020", title: "Tenet", year: 2020, type: 'movie', imdbId: 6723592, tmdbId: 577922, popularity: 82, description: "A spy enters a world where time can run backwards." },
+  { slug: "memories-of-murder-2003", title: "Memories of Murder", year: 2003, type: 'movie', imdbId: 353969, tmdbId: 11423, popularity: 82, description: "Detectives investigate a series of murders in rural South Korea." },
+  { slug: "the-handmaiden-2016", title: "The Handmaiden", year: 2016, type: 'movie', imdbId: 4016934, tmdbId: 290098, popularity: 82, description: "A maid enters the home of an heiress. The dialogue mixes Korean and Japanese." },
+  { slug: "train-to-busan-2016", title: "Train to Busan", year: 2016, type: 'movie', imdbId: 5700672, tmdbId: 396535, popularity: 82, description: "Passengers face a zombie outbreak aboard a train to Busan." },
+  { slug: "oldboy-2003", title: "Oldboy", year: 2003, type: 'movie', imdbId: 364569, tmdbId: 670, popularity: 82, description: "The Korean original about a man released after fifteen years in captivity." },
+  { slug: "spirited-away-2001", title: "Spirited Away", year: 2001, type: 'movie', imdbId: 245429, tmdbId: 129, popularity: 82, description: "Chihiro takes a job in a bathhouse for spirits." },
+  { slug: "your-name-2016", title: "Your Name.", year: 2016, type: 'movie', imdbId: 5311514, tmdbId: 372058, popularity: 81, description: "Two teenagers in different parts of Japan begin switching bodies." },
+  { slug: "the-wild-robot-2024", title: "The Wild Robot", year: 2024, type: 'movie', imdbId: 29623480, tmdbId: 1184918, popularity: 81, description: "A robot stranded on an island learns to care for a gosling." },
+  { slug: "coco-2017", title: "Coco", year: 2017, type: 'movie', imdbId: 2380307, tmdbId: 354912, popularity: 81, description: "Miguel follows a family mystery into the Land of the Dead." },
+  { slug: "avatar-2009", title: "Avatar", year: 2009, type: 'movie', imdbId: 499549, tmdbId: 19995, popularity: 81, description: "Jake Sully travels to Pandora in the first Avatar film." },
+  { slug: "batman-begins-2005", title: "Batman Begins", year: 2005, type: 'movie', imdbId: 372784, tmdbId: 272, popularity: 81, description: "Bruce Wayne returns to Gotham at the start of the Dark Knight trilogy." },
+  { slug: "the-dark-knight-rises-2012", title: "The Dark Knight Rises", year: 2012, type: 'movie', imdbId: 1345836, tmdbId: 49026, popularity: 81, description: "Batman confronts Bane in the final chapter of the Dark Knight trilogy." },
+  { slug: "el-camino-a-breaking-bad-movie-2019", title: "El Camino: A Breaking Bad Movie", year: 2019, type: 'movie', imdbId: 9243946, tmdbId: 559969, popularity: 80, description: "Jesse Pinkman’s story continues after Breaking Bad." },
+  { slug: "dangal-2016", title: "Dangal", year: 2016, type: 'movie', imdbId: 5074352, tmdbId: 360814, popularity: 80, description: "A former wrestler trains his daughters for competition." },
+  { slug: "pk-2014", title: "PK", year: 2014, type: 'movie', imdbId: 2338151, tmdbId: 297222, popularity: 80, description: "A visitor from another planet asks questions about human beliefs." },
+  { slug: "12th-fail-2023", title: "12th Fail", year: 2023, type: 'movie', imdbId: 23849204, tmdbId: 1163258, popularity: 80, description: "A student prepares for India’s civil service exams." },
+  { slug: "baahubali-the-beginning-2015", title: "Bāhubali: The Beginning", year: 2015, type: 'movie', imdbId: 2631186, tmdbId: 256040, popularity: 80, description: "The first Baahubali film follows a young man discovering his royal origins." },
+  { slug: "the-raid-2011", title: "The Raid", year: 2011, type: 'movie', imdbId: 1899353, tmdbId: 94329, popularity: 80, description: "An Indonesian action thriller set in a Jakarta apartment block." },
+  { slug: "the-raid-2-2014", title: "The Raid 2", year: 2014, type: 'movie', imdbId: 2265171, tmdbId: 180299, popularity: 79, description: "Rama goes undercover in the sequel to The Raid." },
+  { slug: "city-of-god-2002", title: "City of God", year: 2002, type: 'movie', imdbId: 317248, tmdbId: 598, popularity: 79, description: "A young photographer documents life in Rio de Janeiro." },
+  { slug: "amelie-2001", title: "Amélie", year: 2001, type: 'movie', imdbId: 211915, tmdbId: 194, popularity: 79, description: "A Parisian waitress quietly changes the lives of those around her." },
+  { slug: "the-intouchables-2011", title: "The Intouchables", year: 2011, type: 'movie', imdbId: 1675434, tmdbId: 77338, popularity: 79, description: "An unlikely friendship develops between Philippe and his caregiver Driss." },
+  { slug: "better-call-saul", title: "Better Call Saul", year: 2015, type: 'tv', imdbId: 3032476, tmdbId: 60059, popularity: 79, description: "Jimmy McGill becomes the lawyer known as Saul Goodman." },
+  { slug: "dune-prophecy", title: "Dune: Prophecy", year: 2024, type: 'tv', imdbId: 10466872, tmdbId: 90228, popularity: 79, description: "A series set long before the events of the Dune films." },
+  { slug: "dark", title: "Dark", year: 2017, type: 'tv', imdbId: 5753856, tmdbId: 70523, popularity: 78, description: "A disappearance connects several generations in the German town of Winden." },
+  { slug: "squid-game", title: "Squid Game", year: 2021, type: 'tv', imdbId: 10919420, tmdbId: 93405, popularity: 78, description: "Contestants in debt compete in a series of dangerous childhood games." },
+  { slug: "sherlock", title: "Sherlock", year: 2010, type: 'tv', imdbId: 1475582, tmdbId: 19885, popularity: 78, description: "Holmes and Watson investigate cases in modern London." },
+  { slug: "peaky-blinders", title: "Peaky Blinders", year: 2013, type: 'tv', imdbId: 2442560, tmdbId: 60574, popularity: 78, description: "The Shelby family builds its influence in Birmingham after World War I." },
+  { slug: "the-mandalorian", title: "The Mandalorian", year: 2019, type: 'tv', imdbId: 8111088, tmdbId: 82856, popularity: 78, description: "A lone bounty hunter travels the galaxy with Grogu." },
+  { slug: "severance", title: "Severance", year: 2022, type: 'tv', imdbId: 11280740, tmdbId: 95396, popularity: 78, description: "Lumon employees have separate memories at work and at home." },
+  { slug: "the-bear", title: "The Bear", year: 2022, type: 'tv', imdbId: 14452776, tmdbId: 136315, popularity: 77, description: "A chef returns to Chicago to run his family’s sandwich shop." },
+  { slug: "attack-on-titan", title: "Attack on Titan", year: 2013, type: 'tv', imdbId: 2560140, tmdbId: 1429, popularity: 77, description: "An anime series about humanity living behind walls to escape the Titans." },
+  { slug: "death-note", title: "Death Note", year: 2006, type: 'tv', imdbId: 877057, tmdbId: 13916, popularity: 77, description: "Light Yagami discovers a notebook with supernatural powers." },
+  { slug: "shogun", title: "Shōgun", year: 2024, type: 'tv', imdbId: 2788316, tmdbId: 126308, popularity: 77, description: "A political drama set in Japan with Japanese and English dialogue." },
+  { slug: "the-queens-gambit", title: "The Queen's Gambit", year: 2020, type: 'tv', imdbId: 10048342, tmdbId: 87739, popularity: 77, description: "Beth Harmon rises through the ranks of competitive chess." },
+  { slug: "money-heist", title: "Money Heist", year: 2017, type: 'tv', imdbId: 6468322, tmdbId: 71446, popularity: 77, description: "The Professor recruits a team for a heist in Madrid." },
 ]
+
+// Only explicitly verified seasons and episodes get canonical URLs.
+// Keep the provider's parent IMDb ID distinct from each episode's own ID.
+const seasons: Array<{ series: string; season: number; episodes: [number, number, string][] }> = [
+  { series: 'breaking-bad', season: 1, episodes: [
+    [1, 959621, 'Pilot'],
+    [2, 1054724, "Cat's in the Bag..."],
+    [3, 1054725, '...And the Bag’s in the River'],
+    [4, 1054726, 'Cancer Man'],
+    [5, 1054727, 'Gray Matter'],
+    [6, 1054728, "Crazy Handful of Nothin'"],
+    [7, 1054729, 'A No Rough Stuff Type Deal'],
+  ] },
+  { series: 'chernobyl', season: 1, episodes: [
+    [1, 8162428, '1:23:45'],
+    [2, 8482972, 'Please Remain Calm'],
+    [3, 9166672, 'Open Wide, O Earth'],
+    [4, 9166678, 'The Happiness of All Mankind'],
+    [5, 9166696, 'Vichnaya Pamyat'],
+  ] },
+]
+
+export const catalogParts: CatalogSeed[] = seasons.flatMap(({ series, season, episodes }) => {
+  const parent = catalogSeeds.find(media => media.type === 'tv' && media.slug === series)
+  if (!parent) throw new Error('Missing series: ' + series)
+  const entry = { ...parent, slug: series + '/season-' + season, seriesSlug: series, season }
+  return [entry, ...episodes.map(([episode, episodeImdbId, episodeTitle]) => ({
+    ...entry, slug: entry.slug + '/episode-' + episode, episode, episodeImdbId, episodeTitle,
+  }))]
+})
+
+export function catalogPath(media: CatalogSeed) {
+  return '/subtitles/' + media.type + '/' + media.slug
+}
+
+export function catalogTitle(media: CatalogSeed) {
+  if (!media.season) return media.title + ' (' + media.year + ')'
+  const season = 'S' + String(media.season).padStart(2, '0')
+  const episode = media.episode ? 'E' + String(media.episode).padStart(2, '0') + ' · ' + media.episodeTitle : ''
+  return media.title + ' ' + season + episode
+}
+
+export function catalogSearchTitle(media: { title: string; season?: number; episode?: number }) {
+  if (!media.season) return media.title
+  const season = ' S' + String(media.season).padStart(2, '0')
+  return media.title + season + (media.episode ? 'E' + String(media.episode).padStart(2, '0') : '')
+}
+
+// The twelve most viewed titles from 4–13 December 2026. A stable sample keeps
+// language checks bounded and shareable across interface locales.
+const featuredSlugs = [
+  'dune-2021', 'the-lord-of-the-rings-the-fellowship-of-the-ring-2001', 'avengers-endgame-2019',
+  'the-godfather-1972', 'parasite-2019', 'interstellar-2014', 'the-shawshank-redemption-1994',
+  'the-godfather-part-ii-1974', 'breaking-bad', 'chernobyl', 'the-dark-knight-2008', 'pulp-fiction-1994',
+]
+export const featuredTitles = featuredSlugs.flatMap(slug => catalogSeeds.filter(media => media.slug === slug))
+
+export function popularCatalogTitles(days: Record<string, number>[], limit = 12) {
+  const counts = new Map<string, number>()
+  for (const day of days) {
+    for (const [path, views] of Object.entries(day)) {
+      const key = path.split('/').slice(0, 2).join('/')
+      if (Number.isFinite(views) && views > 0) counts.set(key, (counts.get(key) || 0) + views)
+    }
+  }
+  const score = (item: CatalogSeed) => counts.get(item.type + '/' + item.slug) || 0
+  const ranked = catalogSeeds.filter(item => score(item)).sort((a, b) => score(b) - score(a))
+  return [...new Set([...ranked, ...featuredTitles])].slice(0, limit)
+}
 
 export interface CatalogLanguageAvailability {
   total: number
@@ -110,7 +243,8 @@ export interface CatalogLanguageAvailability {
 const API_URL = 'https://api.opensubtitles.com/api/v1/subtitles'
 const OPENSUBTITLES_URL = 'https://www.opensubtitles.com'
 const CACHE_SECONDS = 21_600
-const languageQuery = catalogLanguages.map((language) => language.code).join(',')
+const languageQuery = catalogLanguages.flatMap(({ code }) =>
+  code === 'pt' ? ['pt-br', 'pt-pt'] : code === 'es' ? ['es', 'sp', 'ea'] : [code]).join(',')
 
 interface OpenSubtitlesSourceAttributes {
   url?: unknown
@@ -118,12 +252,12 @@ interface OpenSubtitlesSourceAttributes {
 }
 
 export function getOpenSubtitlesSourceUrl(attributes?: OpenSubtitlesSourceAttributes): string {
-  if (typeof attributes?.url === 'string' && attributes.url.startsWith('http')) {
+  if (typeof attributes?.url === 'string' && /^https:\/\/(?:www\.)?opensubtitles\.com\/[a-z-]+\/subtitles\/(?!null(?:\/|$)|undefined(?:\/|$))[^/?#]+/i.test(attributes.url)) {
     return attributes.url
   }
 
   const slug = typeof attributes?.slug === 'string' ? attributes.slug.trim() : ''
-  if (slug) {
+  if (/^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u.test(slug) && !/^(?:null|undefined)$/i.test(slug)) {
     return `${OPENSUBTITLES_URL}/en/subtitles/${encodeURIComponent(slug)}`
   }
 
@@ -131,28 +265,49 @@ export function getOpenSubtitlesSourceUrl(attributes?: OpenSubtitlesSourceAttrib
 }
 
 export function getCatalogSeed(type: CatalogMediaType, slug: string) {
-  return catalogSeeds.find((seed) => seed.type === type && seed.slug === slug)
+  return catalogSeeds.find(seed => seed.type === type && seed.slug === slug)
+    ?? catalogParts.find(seed => seed.type === type && seed.slug === slug)
 }
 
 function emptyResult(media: CatalogSeed): CatalogResult {
   return { media, subtitles: [], total: 0, languageCounts: {}, sampledLanguages: [], fetched: false }
 }
 
-function buildSearchUrl(media: CatalogSeed, languages?: string) {
+export function buildSearchUrl(media: CatalogSeed, languages?: string) {
   const url = new URL(API_URL)
   url.searchParams.set(media.type === 'movie' ? 'imdb_id' : 'parent_imdb_id', String(media.imdbId))
   if (languages) url.searchParams.set('languages', languages)
   url.searchParams.set('per_page', '50')
   url.searchParams.set('page', '1')
-  if (media.type === 'movie') url.searchParams.set('type', 'movie')
+  url.searchParams.set('type', media.type === 'movie' ? 'movie' : 'episode')
+  if (media.season) url.searchParams.set('season_number', String(media.season))
+  if (media.episode) url.searchParams.set('episode_number', String(media.episode))
   return url
 }
 
-function parseSubtitles(data: any, fallbackRelease: string): CatalogSubtitle[] {
-  return (Array.isArray(data?.data) ? data.data : []).map((item: any) => ({
+export function parseSubtitles(data: any, media: CatalogSeed, languages?: string): CatalogSubtitle[] {
+  const codes = languages?.split(',')
+  const seen = new Set<string>()
+  return (Array.isArray(data?.data) ? data.data : []).filter((item: any) => {
+    const a = item?.attributes
+    const d = a?.feature_details
+    if (!d || !item.id || seen.has(String(item.id)) || !a.language) return false
+    if (codes && !codes.includes(String(a.language).toLowerCase())) return false
+    if (media.type === 'movie' && (d.feature_type !== 'Movie' || Number(d.imdb_id) !== media.imdbId)) return false
+    if (media.type === 'tv' && (d.feature_type !== 'Episode' || Number(d.parent_imdb_id) !== media.imdbId)) return false
+    if (media.season && Number(d.season_number) !== media.season) return false
+    if (media.episode && (Number(d.episode_number) !== media.episode || Number(d.imdb_id) !== media.episodeImdbId)) return false
+    if (getOpenSubtitlesSourceUrl(a) === OPENSUBTITLES_URL + '/') return false
+    seen.add(String(item.id))
+    return true
+  }).map((item: any) => ({
     id: String(item.id),
+    fileIds: (Array.isArray(item.attributes?.files) ? item.attributes.files : [])
+      .map((file: { file_id: number }) => file.file_id).filter((id: number) => Number.isSafeInteger(id) && id > 0),
+    season: item.attributes?.feature_details?.season_number,
+    episode: item.attributes?.feature_details?.episode_number,
     language: String(item.attributes?.language || 'unknown').toLowerCase(),
-    release: String(item.attributes?.release || item.attributes?.feature_details?.movie_name || fallbackRelease),
+    release: String(item.attributes?.release || item.attributes?.feature_details?.movie_name || media.title),
     fps: Number.isFinite(Number(item.attributes?.fps)) && Number(item.attributes?.fps) > 0 ? Number(item.attributes.fps) : null,
     trusted: Boolean(item.attributes?.from_trusted),
     hearingImpaired: Boolean(item.attributes?.hearing_impaired),
@@ -162,6 +317,11 @@ function parseSubtitles(data: any, fallbackRelease: string): CatalogSubtitle[] {
     sourceUrl: getOpenSubtitlesSourceUrl(item.attributes),
     uploadDate: item.attributes?.upload_date ? String(item.attributes.upload_date) : null,
   }))
+}
+
+export function catalogFileAllowed(result: CatalogResult, fileId: unknown): fileId is number {
+  return typeof fileId === 'number' && fileId > 0 && Number.isSafeInteger(fileId) &&
+    result.fetched && result.subtitles.some(item => item.fileIds.includes(fileId))
 }
 
 function countLanguages(subtitles: CatalogSubtitle[]) {
@@ -176,7 +336,7 @@ function countLanguages(subtitles: CatalogSubtitle[]) {
 // 429 every search in this server instance is paced through shared slots instead
 // of retrying in parallel and colliding again. Pacing switches off again once no
 // 429 has been seen for a while, so cached (warm) renders stay fast.
-const PACE_MS = 250
+const PACE_MS = 350
 const THROTTLE_WINDOW_MS = 10_000
 let throttledUntil = 0
 let nextSlot = 0
@@ -196,12 +356,15 @@ function noteRateLimited(retryAfterMs: number) {
 }
 
 /** One cached OpenSubtitles search. Returns null on any non-OK response after retries. */
-async function fetchOpenSubtitles(url: URL, key: string, tag: string, fallbackRelease: string): Promise<{ total: number; subtitles: CatalogSubtitle[] } | null> {
+async function fetchOpenSubtitles(url: URL, key: string, tag: string, media: CatalogSeed): Promise<{ total: number; subtitles: CatalogSubtitle[] } | null> {
   const attempts = 5
   let response: Response | null = null
   for (let attempt = 0; attempt < attempts; attempt += 1) {
     await takeRequestSlot()
     response = await fetch(url, {
+      // A server render can otherwise memoize the first failed GET, including
+      // its 429. Keep the shared cache for successful responses.
+      signal: AbortSignal.timeout(10000),
       headers: {
         'Api-Key': key,
         Accept: 'application/json',
@@ -212,7 +375,9 @@ async function fetchOpenSubtitles(url: URL, key: string, tag: string, fallbackRe
     if (response.ok || (response.status !== 429 && response.status < 500) || attempt === attempts - 1) break
     if (response.status === 429) {
       const retryAfter = Number(response.headers.get('retry-after'))
-      noteRateLimited(retryAfter > 0 ? retryAfter * 1000 : 1000)
+      // Leave long limits to the next visit. Spread retries across instances.
+      if (retryAfter > 5) break
+      noteRateLimited((retryAfter > 0 ? retryAfter * 1000 : 1000) + Math.random() * 350)
     } else {
       await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1) + Math.random() * 400))
     }
@@ -222,8 +387,9 @@ async function fetchOpenSubtitles(url: URL, key: string, tag: string, fallbackRe
     return null
   }
   const data = await response.json()
-  const subtitles = parseSubtitles(data, fallbackRelease)
-  return { total: Number(data.total_count || subtitles.length), subtitles }
+  const subtitles = parseSubtitles(data, media, url.searchParams.get('languages') || undefined)
+  const completeSample = subtitles.length > 0 && data.data.length === subtitles.length
+  return { total: completeSample ? Number(data.total_count || subtitles.length) : subtitles.length, subtitles }
 }
 
 /** Trusted first, then human-made, then most downloaded. */
@@ -238,12 +404,12 @@ export async function fetchCatalogResult(media: CatalogSeed): Promise<CatalogRes
 
   try {
     const tag = `subtitle-catalog-${media.type}-${media.slug}`
-    const primary = await fetchOpenSubtitles(buildSearchUrl(media, languageQuery), key, tag, media.title)
+    const primary = await fetchOpenSubtitles(buildSearchUrl(media, languageQuery), key, tag, media)
     if (!primary) return emptyResult(media)
-
-    // A second, unfiltered sample widens the list of languages the page can show.
-    // It is best-effort: when it fails we still have the catalog-language sample.
-    const broad = await fetchOpenSubtitles(buildSearchUrl(media), key, `${tag}-all`, media.title).catch(() => null)
+    // Only fetch the wider sample when the first response cannot support
+    // an indexed detail page or a direct English import.
+    const broad = primary.subtitles.length >= 2 && primary.subtitles.some(s => s.language === 'en' && s.fileIds.length)
+      ? null : await fetchOpenSubtitles(buildSearchUrl(media), key, tag + '-all', media).catch(() => null)
     const merged = new Map<string, CatalogSubtitle>()
     for (const subtitle of [...primary.subtitles, ...(broad?.subtitles || [])]) merged.set(subtitle.id, subtitle)
     const sampledLanguages = Object.entries(countLanguages([...merged.values()]))
@@ -252,9 +418,9 @@ export async function fetchCatalogResult(media: CatalogSeed): Promise<CatalogRes
 
     return {
       media,
-      subtitles: primary.subtitles,
-      total: broad?.total ?? primary.total,
-      languageCounts: countLanguages(primary.subtitles),
+      subtitles: [...merged.values()],
+      total: Math.max(primary.total, broad?.total || 0, merged.size),
+      languageCounts: countLanguages([...merged.values()]),
       sampledLanguages,
       fetched: true,
     }
@@ -271,7 +437,7 @@ export async function fetchCatalogLanguageAvailability(media: CatalogSeed, osCod
 
   try {
     const codes = osCodes.join(',')
-    const result = await fetchOpenSubtitles(buildSearchUrl(media, codes), key, `subtitle-catalog-${media.type}-${media.slug}-${codes.replace(/,/g, '-')}`, media.title)
+    const result = await fetchOpenSubtitles(buildSearchUrl(media, codes), key, `subtitle-catalog-${media.type}-${media.slug}-${codes.replace(/,/g, '-')}`, media)
     if (!result) return none
     const human = result.subtitles.filter((subtitle) => !subtitle.aiTranslated && !subtitle.machineTranslated)
     return {
@@ -298,11 +464,11 @@ export interface CatalogLanguageTitle {
  * never compete for slots in one mixed 50-item sample.
  */
 export async function fetchLanguageCatalogTitles(osCodes: string[], limit = 12): Promise<CatalogLanguageTitle[]> {
-  const featured = [...catalogSeeds].sort((a, b) => b.popularity - a.popularity).slice(0, limit)
+  const featured = featuredTitles.slice(0, limit)
   const titles: CatalogLanguageTitle[] = []
-  // A few workers at a time stay under the API's per-second limit on a cold cache.
+  // Limit concurrent uncached lookups when several language pages regenerate.
   let next = 0
-  await Promise.all(Array.from({ length: 4 }, async () => {
+  await Promise.all(Array.from({ length: 2 }, async () => {
     while (next < featured.length) {
       const index = next++
       titles[index] = { media: featured[index], total: (await fetchCatalogLanguageAvailability(featured[index], osCodes)).total }
@@ -311,8 +477,31 @@ export async function fetchLanguageCatalogTitles(osCodes: string[], limit = 12):
   return titles.filter((title) => title.total > 0)
 }
 
+const collections = [
+  ['dune-1984', 'dune-2021', 'dune-part-two-2024', 'dune-prophecy', 'blade-runner-2049-2017'],
+  ['blade-runner-1982', 'blade-runner-2049-2017', 'the-matrix-1999', 'interstellar-2014'],
+  ['breaking-bad', 'better-call-saul', 'el-camino-a-breaking-bad-movie-2019'],
+  ['the-godfather-1972', 'the-godfather-part-ii-1974', 'the-godfather-part-iii-1990', 'goodfellas-1990'],
+  ['batman-begins-2005', 'the-dark-knight-2008', 'the-dark-knight-rises-2012', 'the-batman-2022', 'joker-2019'],
+  ['inception-2010', 'interstellar-2014', 'tenet-2020', 'memento-2000', 'the-prestige-2006', 'dunkirk-2017', 'oppenheimer-2023'],
+  ['the-avengers-2012', 'avengers-infinity-war-2018', 'avengers-endgame-2019', 'spider-man-no-way-home-2021'],
+  ['the-hobbit-an-unexpected-journey-2012', 'the-hobbit-the-desolation-of-smaug-2013', 'the-hobbit-the-battle-of-the-five-armies-2014',
+    'the-lord-of-the-rings-the-fellowship-of-the-ring-2001', 'the-lord-of-the-rings-the-two-towers-2002', 'the-lord-of-the-rings-the-return-of-the-king-2003'],
+  ['parasite-2019', 'oldboy-2003', 'memories-of-murder-2003', 'the-handmaiden-2016', 'train-to-busan-2016', 'squid-game'],
+  ['the-raid-2011', 'the-raid-2-2014'],
+  ['avatar-2009', 'avatar-the-way-of-water-2022'],
+  ['south-park', 'south-park-bigger-longer-uncut-1999'],
+  ['game-of-thrones', 'house-of-the-dragon'],
+  ['attack-on-titan', 'death-note', 'your-name-2016', 'spirited-away-2001'],
+  ['3-idiots-2009', 'pk-2014', 'dangal-2016', '12th-fail-2023', 'baahubali-the-beginning-2015', 'rrr-2022'],
+]
+
 export function relatedCatalogSeeds(media: CatalogSeed, limit = 6) {
-  return catalogSeeds.filter((seed) => seed.type === media.type && seed.slug !== media.slug).sort((a, b) => b.popularity - a.popularity).slice(0, limit)
+  const slug = media.seriesSlug || media.slug
+  const nearby = new Set(collections.filter(group => group.includes(slug)).flat())
+  return catalogSeeds.filter(seed => seed.slug !== slug && (seed.type === media.type || nearby.has(seed.slug)))
+    .sort((a, b) => Number(nearby.has(b.slug)) - Number(nearby.has(a.slug)) || b.popularity - a.popularity)
+    .slice(0, limit)
 }
 
 export function getCatalogByType(type: CatalogMediaType) {

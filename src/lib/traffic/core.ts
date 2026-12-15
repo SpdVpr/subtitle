@@ -10,19 +10,41 @@
  */
 import { createHash } from 'node:crypto'
 
+const FLOW_EVENTS = [
+  'locale_view','locale_accept','locale_dismiss','locale_select',
+  'recovery_start', 'recovery_done', 'recovery_failed', 'recovery_unconfirmed',
+  'translator_open', 'translator_pause', 'translator_resume', 'translator_exit', 'file_removed', 'upload_error',
+  'language_open', 'language_pick', 'language_dismiss', 'variant_change', 'quality_change',
+  'signup_view', 'signup_click', 'signin_click', 'verify_view', 'verify_click', 'start_view',
+  'translator_nav', 'signup_form_start', 'signup_error',
+  'os_target_open','os_target_pick','os_target_dismiss','os_episode_start', 'batch_ready', 'batch_file_done', 'batch_file_fail', 'batch_download',
+  'quiz_view', 'quiz_answer', 'quiz_next', 'quiz_click', 'anime_open', 'anime_files', 'anime_download', 'pack_click',
+] as const
+
 export const EVENT_TYPES = [
-  'page_view', 'ping',
+  ...FLOW_EVENTS,
+  'page_view', 'ping', 'web_vitals',
   // translation
-  'translate_intent', 'file_upload', 'translation_start', 'translation_done', 'translation_fail', 'download', 'batch_start',
+  'translate_intent', 'file_upload', 'file_ready', 'translation_start', 'translation_done', 'translation_fail', 'download', 'batch_start',
   // finding subtitles
-  'search', 'search_open', 'catalog_check', 'catalog_open', 'catalog_translate',
+  'search', 'search_open', 'source_import', 'source_offer', 'catalog_check', 'catalog_open', 'catalog_translate',
+  'archive_select', 'subtitle_share', 'subtitle_help',
+  'import_reused', 'import_ready', 'import_quota', 'import_failed',
   // tools
+  'generation_offer','generation_click','generation_ready','generation_preview','generation_sample_done',
+  'generation_start','generation_done','generation_download','generation_error',
+  'generation_store','generation_translate','generation_translated',
   'tool_use', 'tool_export', 'video_tool', 'overlay_open',
   // account
   'signup_start', 'signup', 'email_verified', 'login',
+  // On-site purchases and return visits
+  'credit_shortfall', 'pack_offer', 'pack_selected', 'checkout_error', 'payment_pending',
+  'draft_resumed', 'resumed_start', 'resumed_done', 'next_file', 'next_episode', 'season_offer',
+  'title_follow', 'search_saved', 'saved_open',
   // money
   'pricing_view', 'checkout', 'purchase',
   'feedback',
+  'rating_view','rating_saved','rating_reason','rating_comment',
 ] as const
 export type TrafficEventType = typeof EVENT_TYPES[number]
 
@@ -33,8 +55,11 @@ export type TrafficEventType = typeof EVENT_TYPES[number]
  */
 export const ACTION_TYPES: readonly string[] = [
   'file_upload', 'translation_start', 'batch_start', 'download',
-  'search', 'search_open', 'catalog_open', 'catalog_translate',
+  'search', 'search_open', 'source_import', 'catalog_open', 'catalog_translate',
+  'archive_select', 'subtitle_share', 'subtitle_help',
   'tool_use', 'tool_export', 'video_tool', 'overlay_open',
+  'generation_click','generation_ready','generation_preview','generation_start','generation_download',
+  'pack_offer', 'pack_selected', 'next_file', 'next_episode', 'season_offer', 'title_follow', 'search_saved', 'saved_open',
 ]
 
 /** Activities the page itself reports (the path alone cannot tell). */
@@ -130,6 +155,36 @@ function cleanProps(raw: unknown): Record<string, string | number | boolean> {
   return out
 }
 
+// Closed vocabulary for interaction events. Never persist typed search strings,
+// account fields, subtitle text, filenames, authentication tokens or quiz answers.
+const flowTypes = new Set<string>([...FLOW_EVENTS, 'file_ready','translation_start','batch_start'])
+const flowValues: Record<string, readonly string[]> = {
+  mode: ['single','batch'], auth: ['loading','guest','verified','unverified'],
+  model: ['standard','premium'], next: ['standard','premium'], side: ['source','target'],
+  step: ['file','checking','target','source_picker','target_picker','register','login','verify','credits','ready','processing','error','done','download'],
+  last: ['language_open','language_pick','language_dismiss','quality_change','variant_change','signup_click','signin_click','verify_click','translation_start','batch_start'],
+  method: ['google','email'], reason: ['failed','validation','cancelled','navigation','pagehide','restore','missing','replaced','unreadable','storage','owner','format','media','image','archive','encoding','invalid','empty','size','many','other'],
+  source: ['upload','catalog','restored','anime','store','translator','next-file','batch'],
+  format: ['srt','zip'], placement: ['teaser','footer','live','dashboard'],
+  destination: ['twitch','youtube','kick','live','ultiquiz','register','login'],
+}
+
+function flowProps(raw: unknown) {
+  const values = cleanProps(raw)
+  for (const [k,v] of Object.entries(values)) {
+    if (typeof v === 'string') {
+      if ((k === 'flow' || k === 'os') && /^[a-f0-9]{16}$/.test(v)) continue
+      if (k === 'from' && ['subtitle-search','subtitle-search-missing','subtitle-catalog','subtitle-catalog-table'].includes(v)) continue
+      if (['target','from','to','code','source'].includes(k) && /^(?:auto|[a-z]{2,3}(?:-[a-zA-Z]{2,4})?)$/.test(v)) continue
+      if (Object.hasOwn(flowValues,k) && flowValues[k].includes(v)) continue
+    }
+    if (typeof v === 'number' && ['ms','ready_ms','seq','part','count','available','credits','kb','files'].includes(k) && v >= 0 && v <= 86400000) continue
+    if (typeof v === 'boolean' && ['changed','filtered','free','empty'].includes(k)) continue
+    delete values[k]
+  }
+  return values
+}
+
 /** Validates the client batch; unknown event types and junk are dropped. */
 export function parseEvents(raw: unknown): IncomingEvent[] {
   if (!Array.isArray(raw)) return []
@@ -137,35 +192,43 @@ export function parseEvents(raw: unknown): IncomingEvent[] {
   for (const item of raw.slice(0, MAX_EVENTS)) {
     if (!item || typeof item !== 'object') continue
     const record = item as Record<string, unknown>
-    if (!(EVENT_TYPES as readonly string[]).includes(String(record.t))) continue
+    if (typeof record.t !== 'string' || !(EVENT_TYPES as readonly string[]).includes(record.t)) continue
     const path = cleanString(record.p, 200)
     events.push({
       type: record.t as TrafficEventType,
       path: path && path.startsWith('/') ? path.split(/[?#]/)[0] : null,
       refHost: refHostOf(record.r),
       utm: cleanString(record.s, 40)?.toLowerCase().replace(/[^a-z0-9._-]/g, '') || null,
-      props: cleanProps(record.props),
+      props: flowTypes.has(record.t) ? flowProps(record.props) : cleanProps(record.props),
     })
   }
   return events
+}
+
+/** Router cleanup can run after a new page_view within the same beacon. The
+ * departure belongs to the old route but must not overwrite live presence. */
+export function presenceEvent(events: IncomingEvent[]) {
+  for (let i = events.length - 1; i >= 0; i--) {
+    if (events[i].type !== 'translator_exit' && events[i].type !== 'translator_pause') return events[i]
+  }
 }
 
 export function deviceOf(value: unknown): string | null {
   return value === 'mobile' || value === 'tablet' || value === 'desktop' ? value : null
 }
 
-export function langOfPath(path: string | null | undefined): 'cs' | 'en' {
-  return path === '/cs' || path?.startsWith('/cs/') ? 'cs' : 'en'
+export function langOfPath(path: string | null | undefined) {
+  return path?.match(/^\/(cs|id|ar|es|fr|pt-br)(?:\/|$)/)?.[1] || 'en'
 }
 
 export function stripLocale(path: string): string {
-  if (path === '/cs') return '/'
-  return path.startsWith('/cs/') ? path.slice(3) : path
+  return path.replace(/^\/(?:cs|id|ar|es|fr|pt-br)(?=\/|$)/, '') || '/'
 }
 
 /** "/subtitles/movie/inception-2010" -> "movie/inception-2010" (either locale). */
 export function catalogTitleOf(path: string | null | undefined): string | null {
-  const match = path?.match(/^(?:\/cs)?\/subtitles\/(movie|tv)\/([a-z0-9-]{1,100})\/?$/)
+  const match = path?.match(/^(?:\/(?:cs|id|ar|es|fr|pt-br))?\/subtitles\/(movie|tv)\/([a-z0-9-]{1,100}(?:\/season-\d{1,3}(?:\/episode-\d{1,4})?)?)\/?$/)
+  if (match?.[1] === 'movie' && match[2].includes('/')) return null
   return match ? `${match[1]}/${match[2]}` : null
 }
 
@@ -173,7 +236,7 @@ export function catalogTitleOf(path: string | null | undefined): string | null {
 export function pageTemplate(path: string | null | undefined): string {
   if (!path) return '/'
   const clean = path.length > 1 ? path.replace(/\/+$/, '') : path
-  const match = clean.match(/^(\/cs)?\/subtitles\/([^/]+)\/[^/]+/)
+  const match = clean.match(/^(\/(?:cs|id|ar|es|fr|pt-br))?\/subtitles\/([^/]+)\/[^/]+/)
   if (match) return `${match[1] ?? ''}/subtitles/${match[2]}/…`
   return clean.slice(0, 80) || '/'
 }
@@ -188,6 +251,7 @@ export function activityOf(path: string | null, clientActivity?: unknown, client
   if (title) return { activity: 'catalog_title', detail: title }
   if (p === '/') return { activity: 'home', detail: null }
   if (p.startsWith('/translate')) return { activity: 'translator', detail: null }
+  if (p === '/generate-subtitles') return { activity: 'tool', detail: 'transcription' }
   if (p.startsWith('/batch')) return { activity: 'batch', detail: null }
   if (p.startsWith('/subtitles-search')) return { activity: 'search', detail: null }
   if (p.startsWith('/subtitles')) return { activity: 'catalog', detail: null }
@@ -243,6 +307,8 @@ export interface EventRow {
   type: string
   path: string | null
   ts: number
+  sequence?: number
+  device?: string | null
   props: Record<string, unknown>
 }
 
@@ -308,6 +374,8 @@ export interface TrafficDay {
   failReasons: Record<string, number>
   intents: Record<string, number>
   db: DbDay | null
+  performance?: Record<string, Record<string, { good: number; n: number }>>
+  journeys?: { days: number; devices: Record<string, Journey> }
 }
 
 /** One visitor sitting with a visible tab all night must not skew the average. */
@@ -347,10 +415,50 @@ export function emptyDay(day: string): TrafficDay {
   }
 }
 
+// Each step requires all previous steps for the same daily visitor. The
+// server timestamp is shared by a batch, so retain the original array order.
+const paths = {
+  translate: ['translate_intent', 'file_ready', 'translation_start', 'translation_done', 'download'],
+  buy: ['pricing_view', 'checkout', 'purchase'],
+  resume: ['draft_resumed', 'resumed_start', 'resumed_done'],
+  saved: ['saved_open', 'translation_start', 'translation_done'],
+} as const
+export type Journey = Record<keyof typeof paths, number[]>
+const flows = Object.keys(paths) as (keyof Journey)[]
+const relevant = new Set<string>(Object.values(paths).flat())
+function emptyJourney(): Journey {
+  return { translate: [0, 0, 0, 0, 0], buy: [0, 0, 0], resume: [0, 0, 0], saved: [0, 0, 0] }
+}
+
+export function orderedJourneys(events: EventRow[]) {
+  const devices: Record<string, Journey> = { all: emptyJourney() }
+  const visitors = new Map<string, { device: string; step: Record<keyof Journey, number> }>()
+  const rows = events.filter(e => e.visitor && relevant.has(e.type))
+    .sort((a, b) => a.ts - b.ts || (a.sequence ?? 0) - (b.sequence ?? 0))
+  for (const row of rows) {
+    let v = visitors.get(row.visitor)
+    if (!v) {
+      v = { device: deviceOf(row.device) || 'unknown', step: { translate: 0, buy: 0, resume: 0, saved: 0 } }
+      visitors.set(row.visitor, v)
+    }
+    const group = devices[v.device] ??= emptyJourney()
+    for (const key of flows) {
+      const i = v.step[key]
+      if (row.type !== paths[key][i]) continue
+      v.step[key]++
+      devices.all[key][i]++
+      group[key][i]++
+    }
+  }
+  return { days: 1, devices }
+}
+
 /** Everything the admin page shows about one day, from that day's events and presence rows. */
 export function aggregateDay(day: string, events: EventRow[], presence: PresenceRow[], db: DbDay | null = null): TrafficDay {
   const out = emptyDay(day)
   out.db = db
+  out.journeys = orderedJourneys(events)
+  out.performance = {}
   const byType = new Map<string, Set<string>>()
   const pageVisitors = new Map<string, Set<string>>()
   const pagesOf = new Map<string, number>()
@@ -382,6 +490,21 @@ export function aggregateDay(day: string, events: EventRow[], presence: Presence
         out.hours[pragueHour(new Date(event.ts))] += 1
         break
       }
+      case 'web_vitals': {
+        if (event.device !== 'mobile') break
+        const page = String(props.page)
+        if (!['translate', 'search', 'catalog', 'other'].includes(page)) break
+        const metrics = out.performance[page] ??= {}
+        // Milliseconds for LCP / INP and thousandths for CLS.
+        for (const [k, limit] of Object.entries({ lcp: 2500, inp: 200, cls: 100 })) {
+          const value = props[k]
+          if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) continue
+          const metric = metrics[k] ??= { good: 0, n: 0 }
+          metric.n++
+          if (value <= limit) metric.good++
+        }
+        break
+      }
       case 'translation_start':
         bump(out.targets, str(props.to, 20))
         break
@@ -396,7 +519,7 @@ export function aggregateDay(day: string, events: EventRow[], presence: Presence
         break
       case 'search':
         bump(out.searchLangs, str(props.lang, 20))
-        if (Number(props.results) === 0) out.searchEmpty += 1
+        if (Number(props.displayed ?? props.results) === 0) out.searchEmpty += 1
         break
       case 'catalog_check': {
         const status = str(props.status, 20)

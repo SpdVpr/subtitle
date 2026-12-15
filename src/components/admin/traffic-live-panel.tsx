@@ -28,7 +28,40 @@ export const ACTIVITY: Record<string, string> = {
 
 export const EVENT: Record<string, string> = {
   page_view: 'otevřel stránku',
+  translator_open: 'otevřel překladač',
+  translator_pause: 'skryl kartu překladače',
+  translator_resume: 'vrátil se do překladače',
+  translator_exit: 'opustil překladač',
+  file_removed: 'odebral soubor z překladače',
+  upload_error: 'soubor se nepodařilo otevřít',
+  language_open: 'otevřel výběr jazyka',
+  language_pick: 'vybral jazyk',
+  language_dismiss: 'zavřel výběr bez volby',
+  variant_change: 'změnil variantu jazyka',
+  quality_change: 'změnil kvalitu překladu',
+  signup_view: 'viděl registrační tlačítko',
+  signup_click: 'klikl na registraci v překladači',
+  signin_click: 'zvolil přihlášení v překladači',
+  verify_view: 'viděl výzvu k ověření e-mailu',
+  verify_click: 'pokračoval k ověření e-mailu',
+  start_view: 'viděl tlačítko spuštění překladu',
+  translator_nav: 'zvolil účet v záhlaví překladače',
+  signup_form_start: 'začal vyplňovat registraci',
+  signup_error: 'registrace se nezdařila',
+  batch_ready: 'připravil dávku',
+  batch_file_done: 'dokončil soubor v dávce',
+  batch_file_fail: 'překlad souboru v dávce selhal',
+  batch_download: 'stáhl soubor z dávky',
+  quiz_view: 'viděl filmový kvíz',
+  quiz_answer: 'odpověděl na filmový kvíz',
+  quiz_next: 'vyžádal další otázku',
+  quiz_click: 'klikl na odkaz UltiQuiz',
+  anime_open: 'otevřel záložku Anime',
+  anime_files: 'načetl přehled souborů anime',
+  anime_download: 'klikl na stažení z Jimaku',
+  pack_click: 'klikl na nákup balíčku',
   translate_intent: 'přišel na překladač',
+  file_ready: 'připravil soubor k překladu',
   file_upload: 'nahrál soubor',
   translation_start: 'spustil překlad',
   translation_done: 'dokončil překlad',
@@ -37,6 +70,21 @@ export const EVENT: Record<string, string> = {
   batch_start: 'spustil hromadný překlad',
   search: 'hledal titulky',
   search_open: 'otevřel nalezené titulky',
+  source_import: 'načítá titulky k překladu',
+  locale_view: 'vidí nabídku jazyka webu', locale_accept: 'přijal nabídku jazyka webu',
+  locale_dismiss: 'zavřel nabídku jazyka webu', locale_select: 'ručně změnil jazyk webu',
+  os_target_open: 'vybírá cíl před načtením', os_target_pick: 'zvolil cíl před načtením', os_target_dismiss: 'zavřel výběr cíle',
+  recovery_start: 'ověřuje stav překladu', recovery_done: 'obnovil hotový překlad', recovery_failed: 'nenašel hotový výsledek',
+  recovery_unconfirmed: 'čeká na ověření výsledku',
+  os_episode_start: 'spustil překlad načtené epizody',
+  import_ready: 'načetl soubor k překladu',
+  import_reused: 'pokračuje s rozpracovaným souborem',
+  import_quota: 'narazil na limit načítání',
+  import_failed: 'soubor se nepodařilo načíst',
+  source_offer: 'zobrazila se nabídka překladu',
+  archive_select: 'vybral titulky ze ZIPu',
+  subtitle_share: 'předal titulky ke sdílení',
+  subtitle_help: 'otevřel návod k použití titulků',
   catalog_check: 'zkontroloval jazyk titulků',
   catalog_open: 'otevřel titulky z katalogu',
   catalog_translate: 'klikl na Přeložit v katalogu',
@@ -50,6 +98,20 @@ export const EVENT: Record<string, string> = {
   login: 'přihlásil se',
   pricing_view: 'prohlíží ceník',
   checkout: 'šel k platbě',
+  credit_shortfall: 'Na překlad chyběly kredity',
+  pack_offer: 'Otevřeli nabídku kreditů v překladači',
+  pack_selected: 'Vybrali balíček a pokračovali ke Stripe',
+  checkout_error: 'Nepodařilo se otevřít platbu',
+  payment_pending: 'Čekali přes 30 sekund na potvrzení platby',
+  draft_resumed: 'Po platbě obnovili soubor',
+  resumed_start: 'Po návratu spustili překlad',
+  resumed_done: 'Po návratu dokončili překlad',
+  next_file: 'Zvolili další soubor',
+  next_episode: 'Vyhledali další epizodu',
+  season_offer: 'Přešli na překlad série',
+  title_follow: 'Začali sledovat titul',
+  search_saved: 'Uložili hledání',
+  saved_open: 'Vrátili se k uloženému titulu nebo hledání',
   purchase: 'zaplatil 🎉',
   feedback: 'poslal zpětnou vazbu',
 }
@@ -73,6 +135,12 @@ function eventDetail(type: string, path: string | null, props: Record<string, un
   const p = (key: string) => (props[key] === undefined || props[key] === null ? '' : String(props[key]))
   switch (type) {
     case 'page_view': return path ?? ''
+    case 'quality_change': return p('model') + ' → ' + p('next')
+    case 'language_pick': return languageName(p('code'))
+    case 'quiz_click': return p('placement') + ' → ' + p('destination')
+    case 'translator_exit':
+    case 'signup_click':
+    case 'signin_click': return p('step') + ' · ' + duration(Math.round(Number(props.ready_ms ?? props.ms ?? 0) / 1000))
     case 'translation_start': return `${languageName(p('from'))} → ${languageName(p('to'))}${p('kb') ? ` · ${p('kb')} kB` : ''}`
     case 'translation_done': return `→ ${languageName(p('to'))} · ${p('lines')} řádků · ${duration(Number(p('sec')))}${props.free ? ' · zdarma' : ''}`
     case 'translation_fail': return p('error')

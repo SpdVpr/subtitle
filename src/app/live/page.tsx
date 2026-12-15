@@ -1,3 +1,5 @@
+import { alternates } from '@/i18n/site'
+import { serverSite } from '@/i18n/server'
 import { Metadata } from 'next'
 import { LiveStreamPlayer } from '@/components/promo/live-stream-player'
 
@@ -21,17 +23,12 @@ export const metadata: Metadata = {
       'A movie quiz that never sleeps. Watch live, type A-D in chat to vote and climb the global leaderboard.',
     url: '/live',
   },
-  alternates: {
-    canonical: '/live',
-    languages: {
-      en: '/live',
-      cs: '/cs/live',
-      'x-default': '/live',
-    },
-  },
+  alternates: alternates('/live', 'en'),
 }
 
-export default function LivePage() {
+export default async function LivePage({ params }: { params: Promise<{ locale?: string }> }) {
+  const { tr, localPath } = serverSite((await params).locale)
+
   return (
     <div className="py-6 sm:py-8 md:py-10 bg-background">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-5xl">
@@ -41,32 +38,29 @@ export default function LivePage() {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
               <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500" />
             </span>
-            <span className="text-xs font-bold tracking-wide text-red-600 dark:text-red-400">LIVE 24/7</span>
+            <span className="text-xs font-bold tracking-wide text-red-600 dark:text-red-400">{tr("LIVE 24/7")}</span>
           </div>
           <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold mb-3">
-            Movie Quiz – Live 24/7
+            {tr("Movie Quiz – Live 24/7")}
           </h1>
           <p className="text-sm sm:text-base md:text-lg text-muted-foreground max-w-2xl mx-auto">
-            A movie quiz that never sleeps. Guess movies, TV series and actors from a single
-            frame, vote A, B, C or D in chat and climb the global leaderboard.
+            {tr("A movie quiz that never sleeps. Guess movies, TV series and actors from a single frame, vote A, B, C or D in chat and climb the global leaderboard.")}
           </p>
         </div>
 
         <LiveStreamPlayer locale="en" />
 
         <section className="mt-10 sm:mt-12 max-w-2xl mx-auto">
-          <h2 className="text-xl sm:text-2xl font-semibold mb-4">How to play</h2>
+          <h2 className="text-xl sm:text-2xl font-semibold mb-4">{tr("How to play")}</h2>
           <ol className="list-decimal pl-6 space-y-2 text-sm sm:text-base text-muted-foreground">
-            <li>Watch the stream – every round shows a single frame from a movie or TV series, or a photo of an actor.</li>
-            <li>Type A, B, C or D in chat to pick the answer you think is right.</li>
-            <li>Earn points for correct and fast answers plus win streaks. The leaderboard carries over across days.</li>
+            <li>{tr("Watch the stream – every round shows a single frame from a movie or TV series, or a photo of an actor.")}</li>
+            <li>{tr("Type A, B, C or D in chat to pick the answer you think is right.")}</li>
+            <li>{tr("Earn points for correct and fast answers plus win streaks. The leaderboard carries over across days.")}</li>
           </ol>
           <p className="mt-4 text-sm sm:text-base text-muted-foreground">
-            The stream runs 24 hours a day, 7 days a week on Twitch, Kick and YouTube. No
-            sign-up needed – just an account on the platform where you want to chat. Prefer
-            playing solo? Try the full quiz at{' '}
+            {tr("The stream runs 24 hours a day, 7 days a week on Twitch, Kick and YouTube. No sign-up needed – just an account on the platform where you want to chat. Prefer playing solo? Try the full quiz at")}{' '}
             <a
-              href={PLAY_URL}
+              href={localPath(PLAY_URL)}
               target="_blank"
               rel="noopener noreferrer"
               className="font-medium text-foreground underline underline-offset-4 hover:text-primary"

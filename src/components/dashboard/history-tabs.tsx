@@ -1,6 +1,8 @@
 'use client'
+import { SavedTitles } from '@/components/subtitles/saved-titles'
+import { useSite } from '@/i18n/client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
@@ -14,19 +16,27 @@ import { TranslationHistory } from './translation-history'
 import { CreditHistory } from './credit-history'
 
 export function HistoryTabs() {
+  const { tr } = useSite()
+
   const [activeTab, setActiveTab] = useState('translations')
 
+  useEffect(() => {
+    if (location.hash === '#translations') document.getElementById('translations')?.scrollIntoView()
+  }, [])
+
   return (
-    <Card>
+    <>
+    <SavedTitles dashboard />
+    <Card id="translations" className="scroll-mt-20">
       <CardHeader>
-        <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <CardTitle className="flex items-center space-x-2">
               <History className="w-5 h-5 text-primary" />
-              <span>Activity History</span>
+              <span>{tr("Activity History")}</span>
             </CardTitle>
             <CardDescription>
-              Track your translations and credit movements
+              {tr("Track your translations and credit movements")}
             </CardDescription>
           </div>
         </div>
@@ -36,11 +46,11 @@ export function HistoryTabs() {
           <TabsList className="grid w-full grid-cols-2">
             <TabsTrigger value="translations" className="flex items-center space-x-2">
               <FileText className="w-4 h-4" />
-              <span>Translations</span>
+              <span>{tr("Translations")}</span>
             </TabsTrigger>
             <TabsTrigger value="credits" className="flex items-center space-x-2">
               <CreditCard className="w-4 h-4" />
-              <span>Credits</span>
+              <span>{tr("Credits")}</span>
             </TabsTrigger>
           </TabsList>
           
@@ -49,10 +59,10 @@ export function HistoryTabs() {
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold flex items-center space-x-2">
                   <FileText className="w-5 h-5 text-blue-600" />
-                  <span>Translation History</span>
+                  <span>{tr("Translation History")}</span>
                 </h3>
                 <Badge variant="secondary" className="text-xs">
-                  Recent Activity
+                  {tr("Recent Activity")}
                 </Badge>
               </div>
               <div className="border rounded-lg">
@@ -66,10 +76,10 @@ export function HistoryTabs() {
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-semibold flex items-center space-x-2">
                   <TrendingUp className="w-5 h-5 text-green-600" />
-                  <span>Credit History</span>
+                  <span>{tr("Credit History")}</span>
                 </h3>
                 <Badge variant="secondary" className="text-xs">
-                  All Transactions
+                  {tr("All Transactions")}
                 </Badge>
               </div>
               <div className="border rounded-lg">
@@ -80,5 +90,6 @@ export function HistoryTabs() {
         </Tabs>
       </CardContent>
     </Card>
+    </>
   )
 }

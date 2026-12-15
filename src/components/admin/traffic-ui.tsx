@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 
 const nf = new Intl.NumberFormat('cs-CZ')
 export const fmt = (n: number | null | undefined) => (n === null || n === undefined || Number.isNaN(n) ? '–' : nf.format(n))
-export const pct = (part: number, whole: number) => (whole > 0 ? `${Math.round((part / whole) * 100)} %` : '–')
+export const pct = (part: number, whole: number) => (whole > 0 ? `${(100 * part / whole).toLocaleString('cs-CZ', { maximumFractionDigits: 2 })} %` : '–')
 export const dayLabel = (iso: string) => {
   const [, m, d] = iso.split('-')
   return `${Number(d)}. ${Number(m)}.`

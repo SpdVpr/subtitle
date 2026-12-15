@@ -2,6 +2,8 @@
 
 
 import { adminFetch } from '@/lib/admin-fetch'
+import { ResultRatings, reasonLabels } from './result-ratings'
+import { names, type Vote } from '@/lib/result-feedback'
 import { useState, useEffect } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -13,13 +15,14 @@ import { useAuth } from '@/hooks/useAuth'
 import { toast } from 'sonner'
 
 interface FeedbackItem {
+  rating?: Pick<Vote,'source'|'stars'|'reason'|'target'|'model'>
   id: string
   feedback: string
   timestamp: any
   submittedAt: string
   locale: string
   url?: string
-  ipHash: string
+  ipHash?: string
   userAgent?: string
   status: 'new' | 'read' | 'resolved' | 'replied'
   priority: 'low' | 'normal' | 'high'
@@ -208,6 +211,7 @@ export function FeedbackManagement() {
 
   return (
     <div className="space-y-6">
+      <ResultRatings/>
       {/* Header with stats */}
       <div className="grid gap-4 md:grid-cols-4">
         <Card>
@@ -266,7 +270,7 @@ export function FeedbackManagement() {
                 User Feedback
               </CardTitle>
               <CardDescription>
-                Anonymous feedback from users to help improve the platform
+                Zprávy z formuláře a komentáře k hodnocení
               </CardDescription>
             </div>
             <div className="flex items-center gap-2">
@@ -345,7 +349,14 @@ export function FeedbackManagement() {
 
                       {/* Feedback content */}
                       <div className="bg-muted/50 p-3 rounded-lg">
-                        <p className="text-sm whitespace-pre-wrap">{item.feedback}</p>
+                        {item.rating && <div className="mb-2 flex flex-wrap gap-2">
+                          <Badge>{item.rating.stars} / 5 ★</Badge>
+                          <Badge variant="outline">{names[item.rating.source]}</Badge>
+                          {item.rating.reason && <Badge variant="outline">{reasonLabels[item.rating.reason]}</Badge>}
+                          {item.rating.model && <Badge variant="outline">{item.rating.model}</Badge>}
+                          {item.rating.target && <Badge variant="outline">{item.rating.target}</Badge>}
+                        </div>}
+                        <p className="text-sm whitespace-pre-wrap break-words">{item.feedback}</p>
                       </div>
 
                       {/* Admin Response - New format */}
@@ -420,7 +431,6 @@ export function FeedbackManagement() {
                           {item.url && (
                             <span>Page: {item.url}</span>
                           )}
-                          <span>IP: {item.ipHash.substring(0, 8)}...</span>
                         </div>
                         <div className="flex items-center gap-2">
                           <Select

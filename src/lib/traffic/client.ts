@@ -55,7 +55,7 @@ export function isOptedOut(): boolean {
   }
 }
 
-function deviceType(): 'mobile' | 'tablet' | 'desktop' {
+export function deviceType(): 'mobile' | 'tablet' | 'desktop' {
   const ua = navigator.userAgent
   if (/iPad|Tablet|PlayBook|Silk|Kindle/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'tablet'
   if (/Mobi|Android|iPhone|iPod/i.test(ua)) return 'mobile'
@@ -113,12 +113,12 @@ export function flush(): void {
 }
 
 /** Queue an event; it is sent within a few seconds or when the page hides. */
-export function track(type: string, props?: TrafficProps, extra?: { ref?: string; source?: string }): void {
+export function track(type: string, props?: TrafficProps, extra?: { ref?: string; source?: string; path?: string }): void {
   if (typeof window === 'undefined' || isOptedOut()) return
   listen()
   queue.push({
     t: type,
-    p: window.location.pathname,
+    p: extra?.path ?? window.location.pathname,
     ...(extra?.ref ? { r: extra.ref } : {}),
     ...(extra?.source ? { s: extra.source } : {}),
     props: cleanProps(props),

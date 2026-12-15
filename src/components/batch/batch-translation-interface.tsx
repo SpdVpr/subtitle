@@ -1,6 +1,11 @@
 'use client'
+import { toast } from 'sonner'
+import { seriesRef, orderEpisodes } from '@/lib/series-context'
+import { SeriesMemoryOption, SeriesMemoryStatus } from '@/components/translation/series-memory'
+import { useTranslatorTrace } from '@/hooks/use-translator-trace'
+import { useSite } from '@/i18n/client'
 
-
+import { recoverTranslation, requestId, RequestRejected } from '@/lib/recover-translation'
 import { authFetch } from '@/lib/auth-fetch'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
@@ -10,11 +15,14 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Progress } from '@/components/ui/progress'
-import { LanguageSelector } from '../translation/language-selector'
+import { VariantPicker } from '@/components/translation/variant-picker'
+import { targetVariantFor } from '@/lib/translation-variants'
+import { MobileLanguagePicker } from '../translation/mobile-language-picker'
 import { CreditsDisplay } from '@/components/ui/credits-display'
 import {
   Upload,
   X,
+  Files,
   FileText,
   Archive,
   Download,
@@ -27,32 +35,72 @@ import {
   Edit3,
   Crown
 } from 'lucide-react'
-import { CREDIT_RATES, getTranslationCredits } from '@/lib/credit-policy'
+import { QualityChoice } from '@/components/translation/quality-choice'
+import { getTranslationCredits } from '@/lib/credit-policy'
+import { subtitleInput, isSubtitleZip } from '@/lib/subtitle-input'
+import { SubtitleProcessor } from '@/lib/subtitle-processor'
+import { SUPPORTED_LANGUAGES } from '@/types/subtitle'
+import { TranslationFeedback } from '@/components/translation/translation-feedback'
+import { CreditPicker } from '@/components/credits/credit-picker'
+import { useRefreshOnReturn } from '@/hooks/use-credit-checkout'
+import { retention } from '@/lib/retention-client'
+import { track } from '@/lib/traffic/client'
+import { analytics } from '@/lib/analytics'
 
-interface BatchFile {
+export interface BatchFile {
+  os?: string
+  part?: number
+  publicTitle?: string
+  seriesId?: string | number
   file: File
   id: string
   status: 'pending' | 'processing' | 'completed' | 'error'
   progress: number
   result?: any
   error?: string
-  estimatedCost?: number
   subtitleCount?: number
 }
 
 interface BatchTranslationInterfaceProps {
+  onReset?: () => void
+  initial?: { seriesEnabled?: boolean; files: BatchFile[]; target: string; variant: string; model: 'standard' | 'premium' }
   locale?: 'en' | 'cs'
 }
 
-export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInterfaceProps) {
-  const { user } = useAuth()
+export function BatchTranslationInterface({ locale = 'en', initial, onReset }: BatchTranslationInterfaceProps) {
+  const { tr, localPath, uiLocale } = useSite()
+
+  const { user, loading: authLoading } = useAuth()
   const router = useRouter()
-  const [files, setFiles] = useState<BatchFile[]>([])
-  const [targetLanguage, setTargetLanguage] = useState<string>('')
-  const [translationModel, setTranslationModel] = useState<'standard' | 'premium'>('standard') // Default to cheaper option
+  const [seriesEnabled, setSeriesEnabled] = useState(initial?.seriesEnabled ?? true)
+  const attempts = useRef(new Map<string, string>())
+  const recoveryController = useRef<AbortController | null>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    recoveryController.current = controller
+    return () => controller.abort()
+  }, [])
+  const [files, setFiles] = useState<BatchFile[]>(initial?.files ?? [])
+  const [targetLanguage, setTargetLanguage] = useState<string>(initial?.target ?? '')
+  const [variantChoice, setVariantChoice] = useState(initial?.variant ?? '')
+  const targetVariant = targetVariantFor(targetLanguage, variantChoice)
+  const [translationModel, setTranslationModel] = useState<'standard' | 'premium'>(initial?.model ?? 'standard') // Default to cheaper option
+  const [settingsVisible, setSettingsVisible] = useState(!initial)
+  const [downloadedId, setDownloadedId] = useState('')
   const [isProcessing, setIsProcessing] = useState(false)
-  const [totalEstimatedCost, setTotalEstimatedCost] = useState<number>(0)
-  const [totalSubtitles, setTotalSubtitles] = useState<number>(0)
+  const [balanceFailed, setBalanceFailed] = useState(false)
+  const [invalidCount, setInvalidCount] = useState(0)
+  const [queueSize, setQueueSize] = useState(0)
+  useEffect(() => {
+    if (initial) return
+    const params = new URLSearchParams(location.search)
+    if (params.get('seriesContext') === 'off') setSeriesEnabled(false)
+    const target = params.get('targetLanguage')
+    if (!target || !SUPPORTED_LANGUAGES.some(language => language.code === target)) return
+    setTargetLanguage(target)
+    setVariantChoice(targetVariantFor(target, params.get('targetVariant')))
+    if (params.get('translationModel') === 'premium') setTranslationModel('premium')
+  }, [])
   const [userCredits, setUserCredits] = useState<number | null>(null)
   const [freeTranslationAvailable, setFreeTranslationAvailable] = useState(false)
   const refreshCreditsRef = useRef<(() => void) | null>(null)
@@ -60,166 +108,74 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
   const [currentFileIndex, setCurrentFileIndex] = useState<number>(0)
 
   // Fetch user credits
-  const fetchUserCredits = async () => {
+  const fetchUserCredits = useCallback(async () => {
     if (!user) return
-
     try {
-      const response = await authFetch(`/api/user/credits?userId=${user.uid}`)
-      if (response.ok) {
-        const data = await response.json()
-        setUserCredits(data.credits || 0)
-        setFreeTranslationAvailable(Boolean(data.freeTranslationAvailable))
-        console.log('💰 User credits loaded:', data.credits)
-      } else {
-        console.error('Failed to fetch credits:', response.status)
-        setUserCredits(0)
-      }
-    } catch (error) {
-      console.error('Failed to fetch credits:', error)
-      setUserCredits(0)
-    }
-  }
-
-  // Load credits when user changes
-  useEffect(() => {
-    if (user) {
-      fetchUserCredits()
+      const response = await authFetch('/api/user/credits', { cache: 'no-store' })
+      if (!response.ok) throw new Error('Balance unavailable')
+      const data = await response.json()
+      setUserCredits(data.credits || 0)
+      setFreeTranslationAvailable(Boolean(data.freeTranslationAvailable))
+      setBalanceFailed(false)
+    } catch {
+      setBalanceFailed(true)
+      setUserCredits(null)
     }
   }, [user])
-
-  // Helper function to check supported subtitle formats
-  const isSupportedSubtitleFile = (fileName: string): boolean => {
-    const supportedExtensions = ['.srt', '.vtt', '.ass', '.ssa', '.sub', '.sbv', '.txt']
-    return supportedExtensions.some(ext => fileName.toLowerCase().endsWith(ext))
-  }
-
-  // File processing functions
-  const processZipFile = async (zipFile: File): Promise<File[]> => {
-    // Import JSZip dynamically
-    const JSZip = (await import('jszip')).default
-    const zip = new JSZip()
-
-    try {
-      const zipData = await zip.loadAsync(zipFile)
-      const srtFiles: File[] = []
-
-      for (const [filename, file] of Object.entries(zipData.files)) {
-        if (isSupportedSubtitleFile(filename) && !file.dir) {
-          const content = await file.async('blob')
-          const subtitleFile = new File([content], filename, { type: 'text/plain' })
-          srtFiles.push(subtitleFile)
-        }
-      }
-
-      return srtFiles
-    } catch (error) {
-      console.error('Error processing ZIP file:', error)
-      throw new Error('Failed to extract subtitle files from ZIP')
-    }
-  }
-
-  const estimateFileCredits = async (file: File): Promise<{ cost: number, subtitleCount: number }> => {
-    try {
-      const text = await file.text()
-      const lines = text.split('\n')
-      const subtitleBlocks = lines.filter(line => line.trim() && !line.match(/^\d+$/) && !line.match(/^\d{2}:\d{2}:\d{2}/))
-      const subtitleCount = Math.max(1, subtitleBlocks.length)
-      const cost = getTranslationCredits(subtitleCount, translationModel)
-
-      return { cost, subtitleCount }
-    } catch (error) {
-      console.error('Error estimating credits for file:', file.name, error)
-      const defaultCostPerChunk = CREDIT_RATES[translationModel]
-      return { cost: defaultCostPerChunk, subtitleCount: 20 } // Default estimate
-    }
-  }
+  useEffect(() => { if (initial?.files.length) void retention({ action: 'second' }) }, [])
+  useEffect(() => { void fetchUserCredits() }, [fetchUserCredits])
+  useRefreshOnReturn(() => { if (!isProcessing) { void fetchUserCredits(); refreshCreditsRef.current?.() } })
 
   const onDrop = useCallback(async (acceptedFiles: File[]) => {
     const newFiles: BatchFile[] = []
-
-    for (const file of acceptedFiles) {
-      if (file.name.toLowerCase().endsWith('.zip')) {
-        try {
-          const extractedFiles = await processZipFile(file)
-          for (const srtFile of extractedFiles) {
-            const { cost, subtitleCount } = await estimateFileCredits(srtFile)
-            newFiles.push({
-              file: srtFile,
-              id: `${Date.now()}-${Math.random()}`,
-              status: 'pending',
-              progress: 0,
-              estimatedCost: cost,
-              subtitleCount
-            })
-          }
-        } catch (error) {
-          console.error('Error processing ZIP file:', error)
-          alert(`Error processing ZIP file: ${file.name}`)
+    let invalid = 0
+    for (const upload of acceptedFiles) {
+      try {
+        const candidates = await isSubtitleZip(upload)
+          ? await (await import('@/lib/subtitle-archive')).subtitleArchive(upload)
+          : [{ read: async () => upload }]
+        for (const candidate of candidates) {
+          try {
+            const file = await subtitleInput(await candidate.read())
+            const subtitleCount = SubtitleProcessor.parseSubtitleFile(await file.text(), file.name).length
+            if (!subtitleCount) { invalid++; continue }
+            newFiles.push({ file, id: requestId(), status: 'pending', progress: 0, subtitleCount })
+          } catch { invalid++ }
         }
-      } else if (isSupportedSubtitleFile(file.name)) {
-        const { cost, subtitleCount } = await estimateFileCredits(file)
-        newFiles.push({
-          file,
-          id: `${Date.now()}-${Math.random()}`,
-          status: 'pending',
-          progress: 0,
-          estimatedCost: cost,
-          subtitleCount
-        })
+      } catch {
+        invalid++
       }
     }
-
+    if (invalid) track('upload_error', { reason: 'invalid', count: invalid, mode: 'batch' })
+    setInvalidCount(invalid)
+    if (newFiles.length) void retention({ action: 'second' })
     setFiles(prev => [...prev, ...newFiles])
   }, [])
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
-    accept: {
-      'text/plain': ['.srt', '.vtt', '.ass', '.ssa', '.sub', '.sbv', '.txt'],
-      'text/vtt': ['.vtt'],
-      'application/x-subrip': ['.srt'],
-      'application/zip': ['.zip'],
-      'application/x-zip-compressed': ['.zip']
-    },
     disabled: isProcessing
   })
 
-  // Calculate totals when files or model change
-  useEffect(() => {
-    let totalCost = files.reduce((sum, file) => sum + (file.estimatedCost || 0), 0)
-    if (freeTranslationAvailable) {
-      const freeFile = files[0]
-      if (freeFile) totalCost -= freeFile.estimatedCost || 0
-    }
-    const totalSubs = files.reduce((sum, file) => sum + (file.subtitleCount || 0), 0)
-    setTotalEstimatedCost(totalCost)
-    setTotalSubtitles(totalSubs)
-  }, [files, freeTranslationAvailable, translationModel])
-
-  // Recalculate costs when model changes
-  useEffect(() => {
-    const recalculateCosts = async () => {
-      if (files.length === 0) return
-
-      const updatedFiles = await Promise.all(
-        files.map(async (file) => {
-          const { cost } = await estimateFileCredits(file.file)
-          return { ...file, estimatedCost: cost }
-        })
-      )
-
-      setFiles(updatedFiles)
-    }
-
-    recalculateCosts()
-  }, [translationModel])
+  // Match server billing per file and never resubmit a completed episode.
+  const identity = (file: BatchFile) => seriesRef(file.publicTitle || file.file.name, file.seriesId)
+  const ordered = seriesEnabled ? orderEpisodes(files, identity) : files
+  const queue = ordered.filter(file => file.status !== 'completed')
+  const charge = (file: BatchFile, model = translationModel) => {
+    if (file.status === 'completed') return Number(file.result?.creditsCharged || 0)
+    if (freeTranslationAvailable && queue[0]?.id === file.id) return 0
+    return getTranslationCredits(file.subtitleCount || 0, model)
+  }
+  const totalEstimatedCost = queue.reduce((total, file) => total + charge(file), 0)
+  const totalSubtitles = queue.reduce((total, file) => total + (file.subtitleCount || 0), 0)
 
   const removeFile = (id: string) => {
+    if (initial && files.length === 1) { onReset?.(); return }
     setFiles(prev => prev.filter(file => file.id !== id))
   }
 
   // Handle edit button click for completed translations
-  const handleEditTranslation = (file: BatchFile) => {
+  const handleEditTranslation = async (file: BatchFile) => {
     if (!file.result?.translatedContent) {
       console.error('No translated content available for editing')
       return
@@ -227,72 +183,71 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
 
     // Store data in sessionStorage for preview page
     const previewData = {
-      originalFile: file.file.name,
+      originalFile: file.file.name, publicTitle: file.publicTitle, seriesId: file.seriesId, seriesEnabled,
       sourceLanguage: 'Auto-detect',
-      targetLanguage: targetLanguage,
+      targetLanguage: file.result.targetLanguage || targetLanguage,
+      targetVariant: file.result.targetVariant,
       aiService: 'premium',
       translatedFileName: file.result.translatedFileName || `${file.file.name.replace('.srt', '')}_translated.srt`
     }
 
-    sessionStorage.setItem('previewData', JSON.stringify(previewData))
-    sessionStorage.setItem('translatedContent', file.result.translatedContent)
-
-    // Store original content if available
-    file.file.text().then(originalContent => {
-      sessionStorage.setItem('originalContent', originalContent)
-    }).catch(console.error)
-
-    // Open preview page in new tab
-    window.open(locale === 'cs' ? '/cs/preview' : '/preview', '_blank')
+    // Open synchronously, then populate the new tab only after its own
+    // original is available. Otherwise the previous episode could be used.
+    const preview = window.open('about:blank', '_blank')
+    try {
+      if (!preview) throw new Error('Popup blocked')
+      preview.opener = null
+      const source = await file.file.text()
+      if (preview.closed) return
+      preview.sessionStorage.setItem('originalContent', source)
+      preview.sessionStorage.setItem('translatedContent', file.result.translatedContent)
+      preview.sessionStorage.setItem('previewData', JSON.stringify(previewData))
+      preview.location.replace(localPath('/preview'))
+    } catch {
+      preview?.close()
+      toast.error(tr('Preview unavailable. Download your SRT instead.'))
+    }
   }
 
+  const canStartTranslation = queue.length > 0 && targetLanguage && !isProcessing && user && userCredits !== null && totalEstimatedCost <= userCredits
 
-
-  const canStartTranslation = files.length > 0 && targetLanguage && !isProcessing && user
+  const trace = useTranslatorTrace({
+    mode: 'batch', model: translationModel, hasFile: files.length > 0, target: targetLanguage,
+    auth: authLoading ? 'loading' : !user ? 'guest' : user.emailVerified ? 'verified' : 'unverified',
+    step: authLoading ? 'checking' : !user ? 'register' : isProcessing ? 'processing'
+      : !files.length ? 'file' : !queue.length ? (downloadedId ? 'download' : 'done')
+      : !targetLanguage ? 'target' : balanceFailed ? 'error' : userCredits === null ? 'checking'
+      : totalEstimatedCost > userCredits ? 'credits' : 'ready',
+  }, initial ? 'restored' : 'upload')
 
   const startBatchTranslation = async () => {
-    console.log('🚀 Starting batch translation...')
-    console.log('canStartTranslation:', canStartTranslation)
-    console.log('userCredits:', userCredits)
-    console.log('totalEstimatedCost:', totalEstimatedCost)
-    console.log('files:', files)
-    console.log('targetLanguage:', targetLanguage)
-    console.log('user:', user)
-
-    if (!canStartTranslation) {
-      console.log('❌ Cannot start translation - missing requirements')
-      return
-    }
-
-    // Check credits only if we have the credit info loaded
-    if (userCredits !== null && totalEstimatedCost > userCredits) {
-      console.log('❌ Insufficient credits')
-      alert(`Insufficient credits. You need ${totalEstimatedCost.toFixed(1)} credits but only have ${userCredits}.`)
-      return
-    }
-
-    console.log('✅ Starting batch processing...')
+    if (!canStartTranslation) return
+    const signal = recoveryController.current?.signal ?? new AbortController().signal
+    setQueueSize(queue.length)
+    analytics.batchTranslationStarted(queue.length, targetLanguage, trace.start())
     setIsProcessing(true)
     setOverallProgress(0)
     setCurrentFileIndex(0)
 
     try {
-      console.log(`📁 Processing ${files.length} files...`)
+      console.log(`📁 Processing ${queue.length} files...`)
 
       // Process files one by one
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i]
-        console.log(`🔄 Processing file ${i + 1}/${files.length}: ${file.file.name}`)
+      for (let i = 0; i < queue.length; i++) {
+        if (signal.aborted) return
+        const file = queue[i]
+        const imported = file.os ? { os: file.os, part: file.part } : {}
+        console.log(`🔄 Processing file ${i + 1}/${queue.length}: ${file.file.name}`)
 
         // Update current file index and progress
         setCurrentFileIndex(i + 1)
-        const progressPerFile = 100 / files.length
-        const currentProgress = (i / files.length) * 100
+        const progressPerFile = 100 / queue.length
+        const currentProgress = (i / queue.length) * 100
         setOverallProgress(currentProgress)
 
         // Update file status to processing
         setFiles(prev => prev.map(f =>
-          f.id === file.id ? { ...f, status: 'processing' as const, progress: 0 } : f
+          f.id === file.id ? { ...f, status: 'processing' as const, progress: 0, error: undefined } : f
         ))
 
         try {
@@ -300,7 +255,11 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
           console.log('📤 Creating FormData...')
           const formData = new FormData()
           formData.append('file', file.file)
+          formData.append('seriesContext', seriesEnabled ? 'on' : 'off')
+          if (file.seriesId) formData.append('seriesId', String(file.seriesId))
+          if (file.publicTitle) formData.append('publicTitle', file.publicTitle)
           formData.append('targetLanguage', targetLanguage)
+          if (targetVariant) formData.append('targetVariant', targetVariant)
           formData.append('sourceLanguage', 'auto')
           formData.append('aiService', 'premium')
           formData.append('userId', user.uid)
@@ -310,72 +269,104 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
 
           try {
             // Use streaming API for real progress updates
-            const response = await authFetch('/api/translate-stream', {
-              method: 'POST',
-              body: formData
-            })
-
-            if (!response.ok) {
-              const errorText = await response.text()
-              console.error('❌ API Error:', errorText)
-              throw new Error(`Translation failed: ${response.statusText} - ${errorText}`)
-            }
-
-            // Handle streaming response
-            const reader = response.body?.getReader()
-            if (!reader) {
-              throw new Error('No response body reader available')
-            }
-
-            const decoder = new TextDecoder()
-            let buffer = ''
+            if (file.os) track('os_episode_start', { ...imported, model: translationModel })
+            const token = attempts.current.get(file.id) || requestId()
+            attempts.current.set(file.id, token)
+            formData.append('attempt', token)
             let translationResult: any = null
+            try {
+              const response = await authFetch('/api/translate-stream', {
+                method: 'POST',
+                body: formData
+              })
 
-            while (true) {
-              const { done, value } = await reader.read()
-              if (done) break
+              if (!response.ok) {
+                const errorText = await response.text()
+                console.error('❌ API Error:', errorText)
+                if (response.status < 500) throw new RequestRejected(`Translation failed: ${response.statusText} - ${errorText}`)
+                throw new Error('Check status')
+              }
 
-              buffer += decoder.decode(value, { stream: true })
-              const lines = buffer.split('\n')
-              buffer = lines.pop() || ''
+              // Handle streaming response
+              const reader = response.body?.getReader()
+              if (!reader) {
+                throw new Error('No response body reader available')
+              }
 
-              for (const line of lines) {
-                if (line.startsWith('data: ')) {
-                  try {
-                    const data = JSON.parse(line.substring(6))
+              const decoder = new TextDecoder()
+              let buffer = ''
 
-                    if (data.type === 'progress') {
-                      // Update real progress from API
-                      const realProgress = Math.min(data.progress || 0, 99)
-                      setFiles(prev => prev.map(f =>
-                        f.id === file.id ? { ...f, progress: realProgress } : f
-                      ))
-                      console.log(`📊 Real progress: ${data.stage} (${realProgress}%) - ${data.details || ''}`)
-                    } else if (data.type === 'result' || data.type === 'complete') {
-                      translationResult = data
-                      // Set progress to 100% when complete
-                      setFiles(prev => prev.map(f =>
-                        f.id === file.id ? { ...f, progress: 100 } : f
-                      ))
-                    } else if (data.type === 'error') {
-                      throw new Error(data.error || data.message || 'Translation failed')
+              while (true) {
+                const { done, value } = await reader.read()
+                if (done) break
+
+                buffer += decoder.decode(value, { stream: true })
+                const lines = buffer.split('\n')
+                buffer = lines.pop() || ''
+
+                for (const line of lines) {
+                  if (line.startsWith('data: ')) {
+                    try {
+                      const data = JSON.parse(line.substring(6))
+
+                      if (data.type === 'progress') {
+                        // Update real progress from API
+                        const realProgress = Math.min(data.progress || 0, 99)
+                        setFiles(prev => prev.map(f =>
+                          f.id === file.id ? { ...f, progress: realProgress } : f
+                        ))
+                        console.log(`📊 Real progress: ${data.stage} (${realProgress}%) - ${data.details || ''}`)
+                      } else if (data.type === 'result' || data.type === 'complete') {
+                        translationResult = data
+                        // Set progress to 100% when complete
+                        setFiles(prev => prev.map(f =>
+                          f.id === file.id ? { ...f, progress: 100 } : f
+                        ))
+                      } else if (data.type === 'error') {
+                        if (data.code === 'ATTEMPT_EXISTS' || data.message?.startsWith('Translation timeout')) throw new Error('Check status')
+                        throw new RequestRejected(data.error || data.message || 'Translation failed')
+                      }
+                    } catch (parseError) {
+                      if (!(parseError instanceof SyntaxError)) throw parseError
                     }
-                  } catch (parseError) {
-                    console.warn('Failed to parse SSE data:', line, parseError)
                   }
                 }
               }
-            }
 
-            if (!translationResult) {
-              throw new Error('No translation result received')
-            }
+              if (!translationResult) {
+                throw new Error('No translation result received')
+              }
 
+            } catch (failure) {
+              if (failure instanceof RequestRejected) {
+                attempts.current.delete(file.id)
+                throw failure
+              }
+              if (!translationResult) {
+                track('recovery_start')
+                const recovered = await recoverTranslation(token, authFetch, signal)
+                if (signal.aborted) return
+                if (recovered.status !== 'completed') {
+                  if (recovered.status !== 'unconfirmed') attempts.current.delete(file.id)
+                  track(recovered.status === 'unconfirmed' ? 'recovery_unconfirmed' : 'recovery_failed')
+                  throw new Error(tr('No completed file was found. Check your history before trying again.'))
+                }
+                translationResult = recovered.data
+                track('recovery_done')
+              }
+            }
+            attempts.current.delete(file.id)
             const result = translationResult
             console.log('✅ Translation result:', result)
 
             // The translation endpoint already stores the job and charges once.
             if (result.translatedContent) {
+              track('batch_file_done', { ...trace.outcome(), ...imported, free: result.paymentKind === 'free' })
+              if (result.paymentKind === 'free') {
+                void retention({ action: 'first', segment: initial ? 'series' : 'unknown' }).then(ok => {
+                  if (ok && queue.length > 1) void retention({ action: 'second' })
+                })
+              }
               setFiles(prev => prev.map(f =>
                 f.id === file.id ? {
                   ...f,
@@ -389,7 +380,7 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
             }
 
             // Update overall progress
-            const completedProgress = ((i + 1) / files.length) * 100
+            const completedProgress = ((i + 1) / queue.length) * 100
             setOverallProgress(completedProgress)
 
             // Refresh credits after each successful translation
@@ -403,6 +394,7 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
             }
 
           } catch (error) {
+            track('batch_file_fail', { ...trace.outcome(), ...imported })
             console.error(`Error translating file ${file.file.name}:`, error)
 
             // Update file status to error
@@ -416,6 +408,7 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
             ))
           }
         } catch (error) {
+          track('batch_file_fail', { ...trace.outcome(), ...imported })
           console.error(`Error processing file ${file.file.name}:`, error)
 
           // Update file status to error
@@ -432,12 +425,13 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
 
     } catch (error) {
       console.error('❌ Batch translation error:', error)
-      alert(`Batch translation failed: ${error instanceof Error ? error.message : 'Unknown error'}. Please try again.`)
+      alert(tr("Batch translation failed: %1. Please try again.", error instanceof Error ? error.message : 'Unknown error'))
     } finally {
       console.log('🏁 Batch processing finished')
+      await fetchUserCredits()
       setIsProcessing(false)
       setOverallProgress(100)
-      setCurrentFileIndex(files.length)
+      setCurrentFileIndex(queue.length)
     }
   }
 
@@ -448,11 +442,13 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = file.result.fileName || `translated_${file.file.name}`
+    a.download = file.result.translatedFileName || file.result.fileName || `translated_${file.file.name}`
     document.body.appendChild(a)
     a.click()
     document.body.removeChild(a)
-    URL.revokeObjectURL(url)
+    track('batch_download', { ...trace.outcome(), format: 'srt' })
+    setDownloadedId(file.id)
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
   }
 
   const downloadAllCompleted = () => {
@@ -466,7 +462,7 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
 
       completedFiles.forEach(file => {
         if (file.result && file.result.translatedContent) {
-          const fileName = file.result.fileName || `translated_${file.file.name}`
+          const fileName = file.result.translatedFileName || file.result.fileName || `translated_${file.file.name}`
           zip.file(fileName, file.result.translatedContent)
         }
       })
@@ -479,163 +475,84 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
         document.body.appendChild(a)
         a.click()
         document.body.removeChild(a)
-        URL.revokeObjectURL(url)
+        track('batch_download', { ...trace.outcome(), format: 'zip' })
+        const freeFile = completedFiles.find(f => f.result?.paymentKind === 'free')
+        setDownloadedId(freeFile?.id || completedFiles[0].id)
+        setTimeout(() => URL.revokeObjectURL(url), 30000)
       })
     })
   }
 
+  if (authLoading) return <div className="min-h-32 rounded-xl bg-muted" />
   if (!user) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Authentication Required</CardTitle>
-          <CardDescription>Please log in to use batch translation</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button onClick={() => router.push(locale === 'cs' ? '/cs/login' : '/login')}>
-            {locale === 'cs' ? 'Přihlásit se' : 'Log In'}
-          </Button>
-        </CardContent>
-      </Card>
-    )
+    return <section className="sb-work-card p-6 text-center sm:p-10">
+      <Files className="mx-auto mb-4 text-primary" size={32} />
+      <h2 className="text-xl font-bold">{tr('Multiple Files & ZIP')}</h2>
+      <p className="mx-auto my-3 max-w-md text-muted-foreground">{tr('Please log in to use batch translation')}</p>
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        {['login', 'register'].map(page => <Button key={page} className="min-h-11" variant={page === 'login' ? 'default' : 'outline'}
+          ref={page === 'register' ? trace.cta : undefined}
+          onClick={() => {
+            trace.click(page === 'register' ? 'signup_click' : 'signin_click')
+            router.push(localPath('/' + page + '?redirect=' + encodeURIComponent(location.pathname + location.search)))
+          }}>
+          {page === 'login' ? tr('Sign In') : tr('Create Account')}
+        </Button>)}
+      </div>
+    </section>
   }
 
   return (
     <div className="space-y-6">
       {/* Credits Display - Centered and Larger */}
-      <div className="flex justify-center">
+      {!initial && <div className="flex justify-center">
         <div className="transform scale-125">
-          <CreditsDisplay
+          <CreditsDisplay showBuyButton={false}
             onRefresh={(refreshFn) => {
               refreshCreditsRef.current = refreshFn
             }}
           />
         </div>
-      </div>
+      </div>}
 
+      {invalidCount > 0 && <p role="alert" className="text-sm text-destructive">{tr('Skipped unreadable files: %1', invalidCount)}</p>}
+      {balanceFailed && <Button variant="outline" onClick={fetchUserCredits}>{tr('Could not check your balance.')} {tr('Try again')}</Button>}
       {/* File Upload Area */}
-      <Card>
+      {!initial && <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Upload className="h-5 w-5" />
-            Upload Subtitle Files
+            {tr("Upload Subtitle Files")}
           </CardTitle>
           <CardDescription>
-            Upload multiple subtitle files (SRT, VTT, ASS, SSA, SUB, SBV, TXT) or a ZIP archive containing subtitle files
+            {tr("Upload multiple subtitle files (SRT, VTT, ASS, SSA, SUB, SBV, TXT) or a ZIP archive containing subtitle files")}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div
-            {...getRootProps()}
-            className={`
-              border-2 border-dashed rounded-lg p-8 text-center cursor-pointer transition-colors
-              ${isDragActive ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/30' : 'border-gray-300 dark:border-border hover:border-gray-400 dark:hover:border-muted-foreground'}
-              ${isProcessing ? 'opacity-50 cursor-not-allowed' : ''}
-            `}
-          >
+          <div {...getRootProps()} className={'sb-drop cursor-pointer ' + (isDragActive ? 'is-dragging' : '')}>
             <input {...getInputProps()} />
-            <div className="flex flex-col items-center gap-4">
-              {isDragActive ? (
-                <>
-                  <Upload className="h-12 w-12 text-blue-500" />
-                  <p className="text-blue-600 font-medium">Drop files here...</p>
-                </>
-              ) : (
-                <>
-                  <div className="flex gap-4">
-                    <FileText className="h-12 w-12 text-gray-400" />
-                    <Archive className="h-12 w-12 text-gray-400" />
-                  </div>
-                  <div>
-                    <p className="text-gray-600 font-medium mb-2">
-                      Drag & drop subtitle files or ZIP archives here
-                    </p>
-                    <p className="text-sm text-gray-500">
-                      or click to browse files
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <Badge variant="secondary" className="bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">.srt</Badge>
-                    <Badge variant="secondary" className="bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300">.vtt</Badge>
-                    <Badge variant="secondary" className="bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300">.ass</Badge>
-                    <Badge variant="secondary" className="bg-orange-50 text-orange-700 dark:bg-orange-950 dark:text-orange-300">.ssa</Badge>
-                    <Badge variant="secondary" className="bg-pink-50 text-pink-700 dark:bg-pink-950 dark:text-pink-300">.sub</Badge>
-                    <Badge variant="secondary" className="bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">.sbv</Badge>
-                    <Badge variant="secondary" className="bg-slate-50 text-slate-700 dark:bg-slate-950 dark:text-slate-300">.txt</Badge>
-                    <Badge variant="secondary" className="bg-gray-50 text-gray-700 dark:bg-gray-950 dark:text-gray-300">.zip</Badge>
-                  </div>
-                </>
-              )}
-            </div>
+            <Upload size={30} strokeWidth={1.7}/>
+            <strong>{tr('Drag & drop subtitle files or ZIP archives here')}</strong>
+            <small>SRT · VTT · ASS · SSA · SUB · SBV · TXT · ZIP</small>
+            <span className="sb-primary">{tr('Choose subtitles')}</span>
           </div>
         </CardContent>
-      </Card>
+      </Card>}
 
+      {initial && <button type="button" className="min-h-11 text-start text-sm font-medium text-primary underline"
+        aria-expanded={settingsVisible} onClick={() => setSettingsVisible(value => !value)}>
+        {tr('Target Language')} · {targetVariant || targetLanguage.toUpperCase()} · {translationModel === 'premium' ? 'Premium' : 'Standard'}
+      </button>}
+      {settingsVisible && <>
       {/* Translation Model Selection */}
       {files.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Translation Quality</CardTitle>
-            <CardDescription>
-              Choose between standard and premium AI translation
-            </CardDescription>
+            <CardTitle>{tr("Translation Quality")}</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Button
-                variant={translationModel === 'standard' ? 'default' : 'outline'}
-                className={`h-auto p-4 justify-start text-left ${translationModel === 'standard'
-                  ? 'bg-primary text-primary-foreground'
-                  : 'hover:bg-muted'
-                  }`}
-                onClick={() => setTranslationModel('standard')}
-                disabled={isProcessing}
-              >
-                <div className="flex flex-col items-start w-full">
-                  <div className="flex items-center gap-2 mb-1">
-                    <Zap className="h-4 w-4" />
-                    <span className="font-medium">Standard</span>
-                    <Badge variant="secondary" className="text-xs">Gemini Flash</Badge>
-                  </div>
-                  <p className="text-xs opacity-80 mb-2">Fast, reliable translation</p>
-                  <div className="text-sm font-semibold">{CREDIT_RATES.standard} credits per 20 subtitles</div>
-                </div>
-              </Button>
-
-              <Button
-                variant={translationModel === 'premium' ? 'default' : 'outline'}
-                className={`h-auto p-4 justify-start text-left relative overflow-hidden border-2 ${translationModel === 'premium'
-                  ? 'bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-600 text-black border-yellow-400 shadow-lg shadow-yellow-500/25'
-                  : 'bg-white dark:bg-card border-yellow-300 dark:border-yellow-600/50 hover:border-yellow-400 hover:shadow-md hover:shadow-yellow-500/20'
-                  }`}
-                onClick={() => setTranslationModel('premium')}
-                disabled={isProcessing}
-              >
-                {translationModel === 'premium' && (
-                  <div className="absolute inset-0 bg-gradient-to-r from-yellow-400/20 via-amber-300/20 to-yellow-500/20 animate-pulse" />
-                )}
-                <div className="flex flex-col items-start w-full relative z-10">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-yellow-600">👑</span>
-                    <span className="font-medium">Premium</span>
-                    <Badge
-                      variant="secondary"
-                      className="text-xs bg-amber-100 text-amber-800 border border-amber-300"
-                    >
-                      Gemini Pro
-                    </Badge>
-                  </div>
-                  <p className={`text-xs mb-2 ${translationModel === 'premium' ? 'text-amber-900' : 'text-gray-600 dark:text-gray-400'
-                    }`}>
-                    Best quality with context
-                  </p>
-                  <div className={`text-sm font-semibold ${translationModel === 'premium' ? 'text-amber-900' : 'text-gray-900 dark:text-gray-100'
-                    }`}>
-                    {CREDIT_RATES.premium} credits per 20 subtitles
-                  </div>
-                </div>
-              </Button>
-            </div>
+            <QualityChoice value={translationModel} onChange={model => { trace.quality(model); setTranslationModel(model) }} disabled={isProcessing}
+              batchCost={model => queue.reduce((total, file) => total + charge(file, model), 0)} />
           </CardContent>
         </Card>
       )}
@@ -644,28 +561,34 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
       {files.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Target Language</CardTitle>
+            <CardTitle>{tr("Target Language")}</CardTitle>
             <CardDescription>
-              Choose the target language for all files
+              {tr("Choose the target language for all files")}
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <LanguageSelector
+            <MobileLanguagePicker
               value={targetLanguage}
-              onValueChange={setTargetLanguage}
-              placeholder="Select target language"
+              onChange={setTargetLanguage} onInteraction={trace.language('target')}
+              label={tr("Select target language")} locale={locale}
+              disabled={isProcessing}
             />
+            <VariantPicker language={targetLanguage} value={targetVariant} onChange={value => { trace.variant(); setVariantChoice(value) }} disabled={isProcessing} />
           </CardContent>
         </Card>
       )}
 
+      </>}
+      {queue.some(file => identity(file)) && (
+        <SeriesMemoryOption enabled={seriesEnabled} onChange={setSeriesEnabled} disabled={isProcessing} />
+      )}
       {/* Cost Estimation */}
-      {files.length > 0 && (
-        <Card className={translationModel === 'premium' ? 'border-2 border-yellow-300 bg-gradient-to-br from-amber-50/50 to-yellow-50/50 shadow-lg shadow-yellow-500/10' : ''}>
+      {queue.length > 0 && !isProcessing && (
+        <Card >
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Calculator className={`h-5 w-5 ${translationModel === 'premium' ? 'text-amber-600' : ''}`} />
-              Cost Estimation
+              {tr("Cost Estimation")}
               {translationModel === 'premium' && (
                 <Crown className="h-4 w-4 text-amber-600" />
               )}
@@ -674,64 +597,42 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
           <CardContent>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="text-center">
-                <div className="text-2xl font-bold text-blue-600">{files.length}</div>
-                <div className="text-sm text-gray-600">Files</div>
+                <div className="text-2xl font-bold text-blue-600">{queue.length}</div>
+                <div className="text-sm text-gray-600">{tr("Files")}</div>
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-green-600">{totalSubtitles}</div>
-                <div className="text-sm text-gray-600">Subtitles</div>
+                <div className="text-sm text-gray-600">{tr("Subtitles")}</div>
               </div>
               <div className="text-center">
                 <div className={`text-2xl font-bold ${translationModel === 'premium' ? 'text-amber-600' : 'text-purple-600'}`}>
-                  {totalEstimatedCost.toFixed(1)}
+                  {totalEstimatedCost.toLocaleString(uiLocale)}
                 </div>
-                <div className="text-sm text-gray-600">Credits</div>
+                <div className="text-sm text-gray-600">{tr("Credits")}</div>
               </div>
               <div className="text-center">
                 <div className="text-2xl font-bold text-orange-600 dark:text-orange-400">
-                  {userCredits !== null ? userCredits.toFixed(1) : '...'}
+                  {userCredits !== null ? userCredits.toLocaleString(uiLocale) : '...'}
                 </div>
-                <div className="text-sm text-gray-600 dark:text-muted-foreground">Available</div>
+                <div className="text-sm text-gray-600 dark:text-muted-foreground">{tr("Available")}</div>
               </div>
             </div>
 
             {freeTranslationAvailable && files.length > 0 && (
               <div className="mt-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900 dark:border-green-800/40 dark:bg-green-950/30 dark:text-green-200">
-                The first file in this batch is free in the selected quality. The estimate already includes it.
+                {tr("The first file in this batch is free in the selected quality. The estimate already includes it.")}
               </div>
             )}
-
-            {/* Model Info */}
-            <div className="mt-4 pt-4 border-t border-gray-200 dark:border-border">
-              <div className="flex justify-between items-center text-sm">
-                <span className="flex items-center gap-2">
-                  {translationModel === 'premium' ? (
-                    <>
-                      <Crown className="h-4 w-4 text-yellow-600" />
-                      <span>Premium AI with context research</span>
-                      <span className="text-yellow-600">👑</span>
-                    </>
-                  ) : (
-                    <>
-                      <Zap className="h-4 w-4" />
-                      Standard AI translation
-                    </>
-                  )}
-                </span>
-                <span className="text-muted-foreground">
-                  Rate: {CREDIT_RATES[translationModel]} credits per 20 subtitles
-                </span>
-              </div>
-            </div>
 
             {userCredits !== null && totalEstimatedCost > userCredits && (
               <div className="mt-4 p-3 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/30 rounded-lg">
                 <div className="flex items-center gap-2 text-red-800 dark:text-red-300">
                   <AlertCircle className="h-4 w-4" />
                   <span className="text-sm font-medium">
-                    Insufficient credits. You need {(totalEstimatedCost - userCredits).toFixed(1)} more credits.
+                    {tr('You need %1 more credits.', (totalEstimatedCost - userCredits).toLocaleString(uiLocale))}
                   </span>
                 </div>
+                <CreditPicker source="batch" cost={totalEstimatedCost} balance={userCredits} preserveTab className="mt-3 min-h-11 w-full" />
               </div>
             )}
           </CardContent>
@@ -744,23 +645,23 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Zap className="h-5 w-5 animate-pulse text-blue-600" />
-              Batch Translation Progress
+              {tr("Batch Translation Progress")}
             </CardTitle>
             <CardDescription>
-              Processing file {currentFileIndex} of {files.length}
+              {tr("Processing file")} {currentFileIndex} {tr("of")} {queueSize}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
               <div className="flex justify-between text-sm">
-                <span>Overall Progress</span>
+                <span>{tr("Overall Progress")}</span>
                 <span>{Math.round(overallProgress)}%</span>
               </div>
               <Progress value={overallProgress} className="h-3" />
               <div className="text-center text-sm text-gray-600">
                 {Math.round(overallProgress) === 100 ?
-                  'All files processed!' :
-                  `${files.filter(f => f.status === 'completed').length} completed, ${files.filter(f => f.status === 'error').length} failed`
+                  tr("All files processed!") :
+                  tr("%1 completed, %2 failed", files.filter(f => f.status === 'completed').length, files.filter(f => f.status === 'error').length)
                 }
               </div>
             </div>
@@ -772,29 +673,29 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
       {files.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Files to Translate ({files.length})</CardTitle>
+            <CardTitle>{tr("Files to Translate (")}{files.length})</CardTitle>
             <CardDescription>
-              Review your files before starting batch translation
+              {tr("Review your files before starting batch translation")}
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {files.map((file) => (
-                <div key={file.id} className="flex items-center gap-3 p-3 border rounded-lg">
+              {ordered.map((file) => (
+                <div key={file.id} className="flex flex-wrap items-center gap-3 p-3 border rounded-lg">
                   <FileText className="h-5 w-5 text-gray-400 flex-shrink-0" />
 
-                  <div className="flex-1 min-w-0">
+                  <div className="min-w-0 basis-[75%] grow sm:flex-1">
                     <div className="font-medium truncate">{file.file.name}</div>
                     <div className="text-sm text-gray-500 dark:text-muted-foreground">
-                      {file.subtitleCount} subtitles • {file.estimatedCost?.toFixed(1)} credits
+                      {file.subtitleCount} {tr("subtitles •")} {charge(file).toLocaleString(uiLocale)} {tr("credits")}
                     </div>
 
                     {(file.status === 'processing' || file.status === 'completed') && (
                       <div className="mt-2">
                         <div className="flex justify-between text-xs text-muted-foreground mb-1">
                           <span>
-                            {file.status === 'completed' ? 'Completed' :
-                              (file.progress || 0) < 30 ? 'Analysis & research...' : 'Translating...'}
+                            {file.status === 'completed' ? tr("Completed") :
+                              (file.progress || 0) < 30 ? tr("Analysis & research...") : tr("Translating...")}
                           </span>
                           <span>{Math.round(file.progress || 0)}%</span>
                         </div>
@@ -805,23 +706,25 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
                       </div>
                     )}
 
+                    <SeriesMemoryStatus status={file.result?.seriesContext} />
+                    {file.result?.contextFallback && <p className="text-sm text-amber-700 dark:text-amber-300">{tr('Scene analysis unavailable. Using nearby dialogue.')}</p>}
                     {file.error && (
                       <div className="text-sm text-red-600 dark:text-red-400 mt-1">{file.error}</div>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="ms-auto flex flex-wrap items-center gap-2">
                     {file.status === 'pending' && (
                       <Badge variant="secondary">
                         <Clock className="h-3 w-3 mr-1" />
-                        Pending
+                        {tr("Pending")}
                       </Badge>
                     )}
 
                     {file.status === 'processing' && (
                       <Badge className="bg-blue-500 dark:bg-primary">
                         <Zap className="h-3 w-3 mr-1" />
-                        Processing
+                        {tr("Processing")}
                       </Badge>
                     )}
 
@@ -829,14 +732,14 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
                       <>
                         <Badge className="bg-green-500 dark:bg-green-600">
                           <CheckCircle className="h-3 w-3 mr-1" />
-                          Completed
+                          {tr("Completed")}
                         </Badge>
                         <div className="flex gap-1">
                           <Button
                             size="sm"
                             variant="outline"
                             onClick={() => handleEditTranslation(file)}
-                            title="Edit & Preview"
+                            title={tr("Edit & Preview")}
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
@@ -844,7 +747,7 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
                             size="sm"
                             variant="outline"
                             onClick={() => downloadFile(file)}
-                            title="Download"
+                            title={tr("Download")}
                           >
                             <Download className="h-4 w-4" />
                           </Button>
@@ -855,40 +758,48 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
                     {file.status === 'error' && (
                       <Badge variant="destructive">
                         <AlertCircle className="h-3 w-3 mr-1" />
-                        Error
+                        {tr("Error")}
                       </Badge>
                     )}
 
-                    {file.status === 'pending' && (
+                    {!isProcessing && file.status !== 'completed' && (
                       <Button
                         size="sm"
                         variant="ghost"
+                        aria-label={tr('Remove') + ' ' + file.file.name}
                         onClick={() => removeFile(file.id)}
                       >
                         <X className="h-4 w-4" />
                       </Button>
                     )}
                   </div>
+                  {file.status === 'completed' && (file.id === downloadedId || file.result?.paymentKind === 'free') &&
+                    <div className="w-full space-y-3">
+                      <TranslationFeedback job={file.result?.jobId === 'pending' ? undefined : file.result?.jobId}
+                        free={file.result?.paymentKind === 'free'} downloaded={downloadedId === file.id}
+                        onEdit={() => handleEditTranslation(file)} />
+                    </div>}
                 </div>
               ))}
             </div>
 
             {/* Action Buttons */}
-            <div className="flex gap-3 mt-6">
+            <div className="mt-6 flex flex-col flex-wrap gap-3 sm:flex-row">
               <Button
+                ref={trace.cta}
                 onClick={startBatchTranslation}
                 disabled={!canStartTranslation}
-                className="flex-1"
+                className="h-auto min-h-11 flex-1 whitespace-normal"
               >
                 {isProcessing ? (
                   <>
                     <Zap className="h-4 w-4 mr-2 animate-spin" />
-                    Processing...
+                    {tr("Processing...")}
                   </>
                 ) : (
                   <>
                     <Zap className="h-4 w-4 mr-2" />
-                    Start Batch Translation
+                    {tr("Start Batch Translation")}
                   </>
                 )}
               </Button>
@@ -899,16 +810,16 @@ export function BatchTranslationInterface({ locale = 'en' }: BatchTranslationInt
                   onClick={downloadAllCompleted}
                 >
                   <Download className="h-4 w-4 mr-2" />
-                  Download All
+                  {tr("Download All")}
                 </Button>
               )}
 
               {!isProcessing && (
                 <Button
                   variant="outline"
-                  onClick={() => setFiles([])}
+                  onClick={() => initial ? onReset?.() : setFiles([])}
                 >
-                  Clear All
+                  {tr("Clear All")}
                 </Button>
               )}
             </div>

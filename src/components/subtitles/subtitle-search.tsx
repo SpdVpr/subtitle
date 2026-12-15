@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Search, Download, ExternalLink, Calendar, Star, Users, Clock } from 'lucide-react'
+import { SourceActions } from './source-actions'
 import { toast } from 'sonner'
 
 interface SubtitleFile {
@@ -135,12 +136,6 @@ export function SubtitleSearch() {
     } finally {
       setLoading(false)
     }
-  }
-
-  const handleDownload = (subtitle: SubtitleResult) => {
-    // Redirect to OpenSubtitles website for download
-    window.open(subtitle.attributes.download_url, '_blank')
-    toast.info('Přesměrováváme vás na OpenSubtitles pro stažení titulků')
   }
 
   const formatDate = (dateString: string) => {
@@ -326,23 +321,7 @@ export function SubtitleSearch() {
                       )}
                     </div>
 
-                    <div className="ml-4 flex flex-col space-y-2">
-                      <Button
-                        onClick={() => handleDownload(subtitle)}
-                        className="flex items-center space-x-2"
-                      >
-                        <ExternalLink className="h-4 w-4" />
-                        <span>Stáhnout</span>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => window.open(`/translate?from=subtitle-search&sourceLanguage=${encodeURIComponent(subtitle.attributes.language)}`, '_blank')}
-                        className="text-xs"
-                      >
-                        Přeložit • první soubor zdarma
-                      </Button>
-                    </div>
+                    <SourceActions attributes={subtitle.attributes} title={subtitle.attributes.feature_details.title} locale="cs" />
                   </div>
                 </CardContent>
               </Card>

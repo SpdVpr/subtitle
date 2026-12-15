@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState, useEffect } from 'react'
 import { useAuth } from '@/hooks/useAuth'
@@ -13,6 +14,8 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 
 export default function FeedbackPage() {
+  const { tr, localPath } = useSite()
+
   const { user } = useAuth()
   const [feedback, setFeedback] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -39,13 +42,6 @@ export default function FeedbackPage() {
     // Generate initial math question
     generateMathQuestion()
 
-    // Debug: Log user info on page load
-    console.log('👤 Feedback page loaded - User info:', {
-      uid: user?.uid,
-      email: user?.email,
-      displayName: user?.displayName,
-      isLoggedIn: !!user
-    })
   }, [user])
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -59,45 +55,37 @@ export default function FeedbackPage() {
     
     if (Date.now() - startTime < 3000) {
       // Submitted too quickly (less than 3 seconds)
-      toast.error('Please take a moment to write your feedback.')
+      toast.error(tr("Please take a moment to write your feedback."))
       return
     }
     
     if (feedback.trim().length < 10) {
-      toast.error('Please provide more detailed feedback (at least 10 characters).')
+      toast.error(tr("Please provide more detailed feedback (at least 10 characters)."))
       return
     }
 
     // Check CAPTCHA
     if (parseInt(userAnswer) !== mathQuestion.answer) {
-      toast.error('Please solve the math problem correctly.')
+      toast.error(tr("Please solve the math problem correctly."))
       generateMathQuestion() // Generate new question
       return
     }
 
     setIsSubmitting(true)
 
-    // Debug: Log user info
-    console.log('👤 User info when submitting feedback:', {
-      uid: user?.uid,
-      email: user?.email,
-      displayName: user?.displayName,
-      isLoggedIn: !!user
-    })
 
     try {
       const payload = {
         feedback: feedback.trim(),
         timestamp: new Date().toISOString(),
         userAgent: navigator.userAgent,
-        url: window.location.href,
+        url: window.location.pathname,
         locale: 'en',
         captchaAnswer: userAnswer, // Include CAPTCHA answer for server verification
         userEmail: user?.email,
         userName: user?.displayName
       }
 
-      console.log('📤 Sending feedback payload:', payload)
 
       const response = await authFetch('/api/feedback', {
         method: 'POST',
@@ -112,7 +100,7 @@ export default function FeedbackPage() {
       }
 
       setIsSubmitted(true)
-      toast.success('Thank you for your feedback!')
+      toast.success(tr("Thank you for your feedback!"))
 
       // Track successful feedback submission
       analytics.feedbackSubmitted('en', feedback.length)
@@ -121,7 +109,7 @@ export default function FeedbackPage() {
       generateMathQuestion() // Generate new question for next use
     } catch (error) {
       console.error('Feedback error:', error)
-      toast.error('Failed to send feedback. Please try again.')
+      toast.error(tr("Failed to send feedback. Please try again."))
     } finally {
       setIsSubmitting(false)
     }
@@ -132,9 +120,9 @@ export default function FeedbackPage() {
       <div className="min-h-screen bg-background">
         <div className="container mx-auto px-4 py-12 max-w-2xl">
           <Button variant="ghost" asChild className="mb-4">
-            <Link href="/" className="flex items-center gap-2">
+            <Link href={localPath("/")} className="flex items-center gap-2">
               <ArrowLeft className="h-4 w-4" />
-              Back to Home
+              {tr("Back to Home")}
             </Link>
           </Button>
           
@@ -142,12 +130,12 @@ export default function FeedbackPage() {
             <CardContent className="pt-6">
               <div className="text-center space-y-4">
                 <CheckCircle className="h-16 w-16 text-green-500 mx-auto" />
-                <h2 className="text-2xl font-bold text-foreground">Thank You!</h2>
+                <h2 className="text-2xl font-bold text-foreground">{tr("Thank You!")}</h2>
                 <p className="text-muted-foreground">
-                  Your feedback has been received. We appreciate you taking the time to help us improve SubtitleBot!
+                  {tr("Your feedback has been received. We appreciate you taking the time to help us improve SubtitleBot!")}
                 </p>
                 <Button asChild>
-                  <Link href="/">Return to Home</Link>
+                  <Link href={localPath("/")}>{tr("Return to Home")}</Link>
                 </Button>
               </div>
             </CardContent>
@@ -161,9 +149,9 @@ export default function FeedbackPage() {
     <div className="min-h-screen bg-background">
       <div className="container mx-auto px-4 py-12 max-w-2xl">
         <Button variant="ghost" asChild className="mb-4">
-          <Link href="/" className="flex items-center gap-2">
+          <Link href={localPath("/")} className="flex items-center gap-2">
             <ArrowLeft className="h-4 w-4" />
-            Back to Home
+            {tr("Back to Home")}
           </Link>
         </Button>
 
@@ -176,10 +164,10 @@ export default function FeedbackPage() {
               </div>
               <div>
                 <p className="font-medium text-green-900 dark:text-green-100">
-                  Logged in as {user.displayName || user.email}
+                  {tr("Logged in as")} {user.displayName || user.email}
                 </p>
                 <p className="text-sm text-green-700 dark:text-green-300">
-                  We can respond to your feedback
+                  {tr("We can respond to your feedback")}
                 </p>
               </div>
             </div>
@@ -194,10 +182,10 @@ export default function FeedbackPage() {
               </div>
               <div>
                 <p className="font-medium text-yellow-900 dark:text-yellow-100">
-                  Not logged in
+                  {tr("Not logged in")}
                 </p>
                 <p className="text-sm text-yellow-700 dark:text-yellow-300">
-                  Log in if you want to receive a response to your feedback
+                  {tr("Log in if you want to receive a response to your feedback")}
                 </p>
               </div>
             </div>
@@ -213,10 +201,10 @@ export default function FeedbackPage() {
               </div>
             </div>
             <h2 className="text-xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent mb-2">
-              Your Voice Matters! 🎯
+              {tr("Your Voice Matters! 🎯")}
             </h2>
             <p className="text-muted-foreground text-sm">
-              Every piece of feedback helps us build better features. Join thousands of users who've helped shape SubtitleBot!
+              {tr("Every piece of feedback helps us build better features. Join thousands of users who've helped shape SubtitleBot!")}
             </p>
           </div>
         </div>
@@ -225,11 +213,10 @@ export default function FeedbackPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <MessageSquare className="h-6 w-6 text-primary" />
-              Quick Feedback
+              {tr("Quick Feedback")}
             </CardTitle>
             <CardDescription>
-              Help us improve SubtitleBot! Share your thoughts, suggestions, or report issues.
-              Your feedback is anonymous and helps us make the app better for everyone.
+              {tr("Tell us what you wanted to do and how we can improve.")}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -247,7 +234,7 @@ export default function FeedbackPage() {
 
               <div className="space-y-2">
                 <label htmlFor="feedback" className="text-sm font-medium">
-                  Your Feedback
+                  {tr("Your Feedback")}
                 </label>
                 <Textarea
                   id="feedback"
@@ -259,14 +246,14 @@ export default function FeedbackPage() {
                   className="resize-none"
                 />
                 <p className="text-xs text-muted-foreground">
-                  {feedback.length}/1000 characters • Anonymous submission
+                  {feedback.length}/1000
                 </p>
               </div>
 
               {/* Math CAPTCHA */}
               <div className="space-y-2">
                 <label htmlFor="captcha" className="text-sm font-medium">
-                  Security Check
+                  {tr("Security Check")}
                 </label>
                 <div className="flex items-center gap-3">
                   <div className="bg-muted/50 px-3 py-2 rounded-lg font-mono text-lg">
@@ -275,7 +262,7 @@ export default function FeedbackPage() {
                   <Input
                     id="captcha"
                     type="number"
-                    placeholder="Answer"
+                    placeholder={tr("Answer")}
                     value={userAnswer}
                     onChange={(e) => setUserAnswer(e.target.value)}
                     disabled={isSubmitting}
@@ -289,11 +276,11 @@ export default function FeedbackPage() {
                     onClick={generateMathQuestion}
                     disabled={isSubmitting}
                   >
-                    New Question
+                    {tr("New Question")}
                   </Button>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Please solve this simple math problem to verify you're human
+                  {tr("Please solve this simple math problem to verify you're human")}
                 </p>
               </div>
 
@@ -305,25 +292,25 @@ export default function FeedbackPage() {
                 {isSubmitting ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Sending Feedback...
+                    {tr("Sending Feedback...")}
                   </>
                 ) : (
                   <>
                     <Send className="h-4 w-4 mr-2" />
-                    Send Anonymous Feedback
+                    {tr("Share Feedback")}
                   </>
                 )}
               </Button>
             </form>
 
             <div className="mt-6 p-4 bg-muted/50 rounded-lg">
-              <h4 className="text-sm font-medium mb-2">💡 What kind of feedback helps us most:</h4>
+              <h4 className="text-sm font-medium mb-2">{tr("💡 What kind of feedback helps us most:")}</h4>
               <ul className="text-xs text-muted-foreground space-y-1">
-                <li>• Bugs or errors you encountered</li>
-                <li>• Features that would make your workflow easier</li>
-                <li>• Languages or formats you'd like to see supported</li>
-                <li>• Performance issues or slow translations</li>
-                <li>• UI/UX improvements that would help you</li>
+                <li>{tr("• Bugs or errors you encountered")}</li>
+                <li>{tr("• Features that would make your workflow easier")}</li>
+                <li>{tr("• Languages or formats you'd like to see supported")}</li>
+                <li>{tr("• Performance issues or slow translations")}</li>
+                <li>{tr("• UI/UX improvements that would help you")}</li>
               </ul>
             </div>
           </CardContent>

@@ -1,24 +1,36 @@
 'use client'
+import { languageName } from '@/i18n/site'
+import { SavedTitles } from './saved-titles'
+import { useSite } from '@/i18n/client'
 
 import { useState, useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Search, Download, ExternalLink, Calendar, Star, Users, Clock, ChevronRight, ChevronDown, Film, Tv, Image } from 'lucide-react'
+import { Languages, SlidersHorizontal, ArrowRight, Loader2, Search, Download, Calendar, Star, Users, Clock, ChevronRight, ChevronDown, Film, Tv, Image } from 'lucide-react'
 import { toast } from 'sonner'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { usePhoneLayout } from '@/hooks/use-phone-layout'
+import { MobileLanguagePicker } from '@/components/translation/mobile-language-picker'
+import { SourceActions } from './source-actions'
+import { GenerationLink } from '@/components/generation/generation-link'
+import { ResultRating } from '@/components/feedback/result-rating'
+import { MissingSubtitles } from './missing-subtitles'
+import { TitleChoices } from './title-choices'
+import type { SearchChoice } from '@/lib/opensubtitles-title-search'
+import { recordSearch, searchStep, type Origin } from '@/lib/traffic/finder-client'
+import { exactTitle, titleMatchesQuery, sourceSearchParams } from '@/lib/opensubtitles-source'
 import { analytics } from '@/lib/analytics'
 import { SUPPORTED_LANGUAGES } from '@/types/subtitle'
 import {
-  POPULAR_TARGET_LANGUAGES,
   detectPreferredLanguage,
   fromOpenSubtitlesLanguageCode,
   toOpenSubtitlesLanguageCodes,
 } from '@/lib/subtitle-catalog-languages'
 
 interface SubtitleFile {
+  ticket?: string
   file_id: number
   cd_number: number
   file_name: string | null
@@ -57,8 +69,9 @@ interface SubtitleResult {
       imdb_id: string
       tmdb_id: number
     }
-    url: string
-    download_url: string
+    url: string | null
+    download_url: string | null
+    slug?: string
     related_links?: Array<{
       label: string
       url: string
@@ -69,6 +82,10 @@ interface SubtitleResult {
 }
 
 interface SearchResponse {
+  choices?: SearchChoice[]
+  suggestion?: string
+  scope?: Record<string,string>
+  incomplete?: boolean
   total_pages: number
   total_count: number
   per_page: number
@@ -105,11 +122,9 @@ interface Show {
 }
 
 // Enhanced TMDB image component with real API integration
-const TMDBImage = ({ tmdbId, type, title, year, className, openSubtitlesImageUrl }: {
+const TMDBImage = ({ tmdbId, type, className, openSubtitlesImageUrl }: {
   tmdbId: number,
   type: 'movie' | 'tv',
-  title: string,
-  year?: number,
   className?: string,
   openSubtitlesImageUrl?: string
 }) => {
@@ -176,7 +191,7 @@ const TMDBImage = ({ tmdbId, type, title, year, className, openSubtitlesImageUrl
       <div className={`rounded-lg overflow-hidden shadow-md ${className}`}>
         <img
           src={imageUrl}
-          alt={`${title} poster`}
+          alt="" referrerPolicy="no-referrer" loading="lazy"
           className="w-full h-full object-cover"
           onError={() => setError(true)}
         />
@@ -184,23 +199,10 @@ const TMDBImage = ({ tmdbId, type, title, year, className, openSubtitlesImageUrl
     )
   }
 
-  // Fallback placeholder with better design
+  // The adjacent label already includes the title, year and type.
   return (
-    <div className={`bg-gradient-to-br from-slate-100 to-slate-200 dark:from-accent dark:to-muted rounded-lg flex items-center justify-center border border-slate-300 dark:border-border ${className}`}>
-      <div className="text-center p-2">
-        {type === 'movie' ? (
-          <Film className="h-6 w-6 text-slate-500 dark:text-muted-foreground mx-auto mb-1" />
-        ) : (
-          <Tv className="h-6 w-6 text-slate-500 dark:text-muted-foreground mx-auto mb-1" />
-        )}
-        <div className="text-xs text-slate-600 dark:text-foreground font-medium">{type === 'movie' ? 'Movie' : 'TV Series'}</div>
-        <div className="text-xs text-slate-500 dark:text-muted-foreground truncate max-w-[70px] leading-tight" title={title}>
-          {title}
-        </div>
-        {year && (
-          <div className="text-xs text-slate-400 dark:text-muted-foreground">({year})</div>
-        )}
-      </div>
+    <div aria-hidden="true" className={`flex items-center justify-center bg-muted text-muted-foreground ${className}`}>
+      {type === 'movie' ? <Film /> : <Tv />}
     </div>
   )
 }
@@ -208,30 +210,11 @@ const TMDBImage = ({ tmdbId, type, title, year, className, openSubtitlesImageUrl
 // Shared with the catalog language finder: "the language I watch in".
 const LANGUAGE_STORAGE_KEY = 'subtitlebot.catalog.language'
 
-// Every translation language that OpenSubtitles also lists, popular ones first.
-const SEARCHABLE_LANGUAGES = SUPPORTED_LANGUAGES.filter((lang) => toOpenSubtitlesLanguageCodes(lang.code).length > 0)
+// All targets are selectable, including languages that require translation.
+const SEARCHABLE_LANGUAGES = SUPPORTED_LANGUAGES
 const SEARCHABLE_CODES = new Set(SEARCHABLE_LANGUAGES.map((lang) => lang.code))
 const LANGUAGE_BY_CODE = new Map(SEARCHABLE_LANGUAGES.map((lang) => [lang.code, lang]))
-const POPULAR_CODES = new Set<string>(POPULAR_TARGET_LANGUAGES)
-const LANGUAGE_OPTIONS = [
-  ...POPULAR_TARGET_LANGUAGES.filter((code) => SEARCHABLE_CODES.has(code)).map((code) => LANGUAGE_BY_CODE.get(code)!),
-  ...SEARCHABLE_LANGUAGES.filter((lang) => !POPULAR_CODES.has(lang.code)).sort((a, b) => a.name.localeCompare(b.name)),
-]
-
 const osLanguages = (code: string) => toOpenSubtitlesLanguageCodes(code).join(',') || code
-
-// OpenSubtitles search is fuzzy and nearly always returns something, so "missing" means
-// no result title contains every word of the query (years ignored, punctuation-insensitive).
-const normalizeTitle = (value: string) => value.toLowerCase().replace(/[\s\-_:;.,'"’!?&()[\]]+/g, '')
-const titleMatchesQuery = (title: string, searchQuery: string) => {
-  const words = searchQuery
-    .split(/\s+/)
-    .filter((word) => word && !/^(19|20)\d{2}$/.test(word))
-    .map(normalizeTitle)
-    .filter(Boolean)
-  const normalized = normalizeTitle(title)
-  return words.length > 0 && words.every((word) => normalized.includes(word))
-}
 
 const TEXTS = {
   en: {
@@ -244,14 +227,7 @@ const TEXTS = {
     episodeCount: (n: number) => `${n} ${n === 1 ? 'episode' : 'episodes'}`,
     episode: (n: number) => `Episode ${n}`,
     loadingEpisodes: 'Loading episodes...',
-    translate: 'Translate • first file free',
-    translateTo: (lang: string) => `Translate to ${lang} • first file free`,
-    missingTitle: (lang: string, q: string) => `No ${lang} subtitles for “${q}” yet`,
-    missingBody: (lang: string) => `Download the English subtitles and our AI translates them to ${lang} in about a minute, with the timing kept. Your first file is free.`,
-    showEnglish: 'Show English subtitles',
-    translateNow: (lang: string) => `Translate to ${lang} free`,
-    needLanguage: (lang: string) => `Need ${lang}? Download any English file below and translate it to ${lang}. Your first file is free.`,
-    redirecting: 'Redirecting to OpenSubtitles for subtitle download',
+    needLanguage: (lang: string) => `Choose an English release below to translate to ${lang}. Your first file is free.`,
     title: 'Search Subtitles',
     description: 'Search subtitles grouped by TV series and movies for better organization',
     queryPlaceholder: 'Movie or TV series name...',
@@ -269,7 +245,6 @@ const TEXTS = {
     hearingImpaired: 'Hearing Impaired',
     aiTranslation: 'AI Translation',
     release: 'Release',
-    download: 'Download',
     downloads: (n: number) => `${n.toLocaleString('en-US')} downloads`,
   },
   cs: {
@@ -282,14 +257,7 @@ const TEXTS = {
     episodeCount: (n: number) => `${n} ${n === 1 ? 'díl' : n >= 2 && n <= 4 ? 'díly' : 'dílů'}`,
     episode: (n: number) => `Díl ${n}`,
     loadingEpisodes: 'Načítání epizod...',
-    translate: 'Přeložit • první soubor zdarma',
-    translateTo: (lang: string) => `Přeložit do: ${lang} • zdarma`,
-    missingTitle: (lang: string, q: string) => `Titulky „${q}“ zatím nejsou dostupné (${lang})`,
-    missingBody: (lang: string) => `Stáhněte anglické titulky a naše AI je zhruba za minutu přeloží do cílového jazyka (${lang}) se zachovaným časováním. První soubor je zdarma.`,
-    showEnglish: 'Zobrazit anglické titulky',
-    translateNow: (lang: string) => `Přeložit do: ${lang} zdarma`,
-    needLanguage: (lang: string) => `Chcete titulky v jiném jazyce (${lang})? Stáhněte kterýkoli anglický soubor níže a přeložte ho. První soubor je zdarma.`,
-    redirecting: 'Přesměrováváme vás na OpenSubtitles ke stažení titulků',
+    needLanguage: (lang: string) => `Vyberte anglické titulky. Cílový jazyk je ${lang}. První překlad je zdarma.`,
     title: 'Hledat titulky',
     description: 'Výsledky seskupené podle seriálů a filmů',
     queryPlaceholder: 'Název filmu nebo seriálu...',
@@ -306,25 +274,44 @@ const TEXTS = {
     trusted: 'Ověřené',
     hearingImpaired: 'Pro neslyšící',
     aiTranslation: 'AI překlad',
-    release: 'Release',
-    download: 'Stáhnout',
+    release: 'Verze',
     downloads: (n: number) => `${n.toLocaleString('cs-CZ')} stažení`,
   },
 }
 
-export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 'cs' }) {
+export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }: {
+  locale?: 'en' | 'cs'; children: React.ReactNode; transfer?: {query:string;language:string}
+}) {
+  const { tr, uiLocale } = useSite()
+
   const isCs = locale === 'cs'
-  const t = TEXTS[locale]
-  const langPrefix = isCs ? '/cs' : ''
+  const t = locale === 'cs' ? TEXTS.cs : {
+    ...TEXTS.en,
+    ...Object.fromEntries(Object.entries(TEXTS.en).filter(([, value]) => typeof value === 'string').map(([key, text]) => [key, tr(String(text))])),
+    found: (n: number) => tr('Results: %1', n),
+    subtitleCount: (n: number) => tr('Subtitles: %1', n),
+    season: (n: number) => tr('Season %1', n),
+    episode: (n: number) => tr('Episode %1', n),
+    episodeCount: (n: number) => tr('Episodes: %1', n),
+    downloads: (n: number) => tr('Downloads: %1', n.toLocaleString(uiLocale)),
+    needLanguage: (lang: string) => tr('Choose an English release below to translate to %1. Your first file is free.', lang),
+  }
+  const phone = usePhoneLayout()
+  const [filters, setFilters] = useState(false)
+  const titleField = useRef<HTMLInputElement>(null)
+  const resultsStart = useRef<HTMLDivElement>(null)
+  const scrollAfterSearch = useRef(false)
 
   const [query, setQuery] = useState('')
   const [language, setLanguage] = useState('en')
   // The language the visitor actually wants; stays set while they browse English files to translate.
   const [wantedLanguage, setWantedLanguage] = useState<string | null>(null)
-  const [lastSearch, setLastSearch] = useState<{ query: string; language: string; found: number } | null>(null)
+  const [lastSearch, setLastSearch] = useState<{ query: string; language: string; found: number; search: string; target?: string; finder?: string; choices?: SearchChoice[]
+    suggestion?: string; selected?: string; incomplete?: boolean; scope?: Record<string,string> } | null>(null)
   const [type, setType] = useState<'movie' | 'episode' | 'all'>('all')
   const [year, setYear] = useState('')
   const [shows, setShows] = useState<Show[]>([])
+  const [openedSource,setOpenedSource] = useState(false)
   const [loading, setLoading] = useState(false)
   const [totalCount, setTotalCount] = useState(0)
   const [expandedShows, setExpandedShows] = useState<Set<string>>(new Set())
@@ -332,12 +319,20 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
   const [showEpisodes, setShowEpisodes] = useState<Map<string, Show>>(new Map()) // Store detailed episode data
   const [includeAI, setIncludeAI] = useState(false)
   const [trustedOnly, setTrustedOnly] = useState(false)
+  const filterCount = [type !== 'all', !!year, includeAI, trustedOnly].filter(Boolean).length
   const [currentPage, setCurrentPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
   const searchResults = useRef<SubtitleResult[]>([])
+  const seriesScope = useRef(new URLSearchParams())
   const autoSearchDone = useRef(false)
   const [episodePages, setEpisodePages] = useState<Map<string, { page: number; total: number }>>(new Map())
   const [episodeLoading, setEpisodeLoading] = useState(false)
+
+  useEffect(() => {
+    if (loading || !lastSearch || !scrollAfterSearch.current) return
+    scrollAfterSearch.current = false
+    resultsStart.current?.scrollIntoView({ block: 'start' })
+  }, [loading, lastSearch])
 
   console.log('🔧 Component state:', { query, loading, shows: shows.length, totalCount })
 
@@ -365,8 +360,8 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
   // Helper function to detect if a subtitle is actually a TV series episode
   const isActuallyTVSeries = (subtitle: SubtitleResult): boolean => {
     const release = subtitle.attributes.release
-    const title = subtitle.attributes.feature_details.title
-    const movieName = subtitle.attributes.feature_details.movie_name
+    const title = subtitle.attributes.feature_details.title || ''
+    const movieName = subtitle.attributes.feature_details.movie_name || ''
 
     // Check for season/episode patterns in release name
     const hasSeasonEpisode = /S\d+E\d+/i.test(release) || /Season\s+\d+/i.test(release) || /Episode\s+\d+/i.test(release)
@@ -439,7 +434,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
 
       if (isActuallyTV) {
         // Use parent_title if available (for proper series grouping), otherwise extract from title
-        displayTitle = (feature_details as any).parent_title || extractSeriesName(feature_details.title, feature_details.movie_name)
+        displayTitle = (feature_details as any).parent_title || extractSeriesName(feature_details.title, feature_details.movie_name || '')
         // Use parent_imdb_id if available for better grouping
         const parentId = (feature_details as any).parent_imdb_id || feature_details.imdb_id
         showKey = `series-${parentId}-${displayTitle}`
@@ -479,13 +474,10 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
     console.log('📊 Before sorting:', shows.map(s => `${s.title} (${s.feature_type}, ${s.total_subtitles} subs)`))
 
     const sorted = shows.sort((a, b) => {
-      // 1. Prioritize exact title matches (case insensitive)
-      const queryLower = searchQuery.toLowerCase()
-      const aExactMatch = a.title.toLowerCase().includes(queryLower)
-      const bExactMatch = b.title.toLowerCase().includes(queryLower)
-
-      if (aExactMatch && !bExactMatch) return -1
-      if (!aExactMatch && bExactMatch) return 1
+      const rank = (s: Show) => exactTitle(s.title,searchQuery,s.year) ? 0
+        : titleMatchesQuery(s.title,searchQuery,s.movie_subtitles?.map(item=>item.attributes.release)) ? 1 : 2
+      const diff = rank(a)-rank(b)
+      if (diff) return diff
 
       // 2. Prioritize TV series over movies when searching for series
       if (a.feature_type === 'Episode' && b.feature_type === 'Movie') return -1
@@ -525,6 +517,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
         page: String(page),
         parent_imdb_id: show.imdb_id?.toString() || ''
       })
+      seriesScope.current.forEach((value, key) => params.set(key, value))
 
       if (trustedOnly) params.set('trusted_sources', 'only')
       if (!includeAI) {
@@ -570,8 +563,8 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
         episode_number: episode
       }
 
-      const seasonNumber = season || 1
-      const episodeNumber = episode || 1
+      const seasonNumber = season ?? 1
+      const episodeNumber = episode ?? 1
 
       if (!seasonsMap.has(seasonNumber)) {
         seasonsMap.set(seasonNumber, { season_number: seasonNumber, episodes: [] })
@@ -602,7 +595,15 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
     }
   }
 
-  const handleSearch = async (queryOverride?: string, languageOverride?: string, page = 1) => {
+  const handleSearch = async (queryOverride?: string, languageOverride?: string, page = 1, initial?: URLSearchParams, origin: Origin = 'typed', picked?: SearchChoice) => {
+    const requestedType = picked?.type || initial?.get('type') || (origin==='anime' ? 'all' : null)
+    const onlyTrusted = origin==='anime' ? false : initial ? initial.get('trusted') === '1' : trustedOnly
+    const withAI = origin==='anime' ? false : initial ? initial.get('includeAI') === '1' : includeAI
+    const requestedTarget = origin==='anime' ? languageOverride : initial?.get('targetLanguage') || wantedLanguage
+    const target = requestedTarget && SEARCHABLE_CODES.has(requestedTarget) && requestedTarget !== (languageOverride || language) ? requestedTarget : undefined
+    let typeFilter = requestedType === 'episode' || requestedType === 'movie' || requestedType === 'all' ? requestedType : type
+    const yearFilter = origin==='anime' ? '' : picked ? (picked.type === 'movie' ? String(picked.year) : '') : initial?.get('year')?.match(/^\d{4}$/)?.[0] || year
+    if (loading) return
     const effectiveQuery = typeof queryOverride === 'string' ? queryOverride.trim() : query.trim()
     const searchLanguage = languageOverride || language
     if (!effectiveQuery) {
@@ -610,12 +611,17 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
       return
     }
 
-    console.log('🔍 HierarchicalSubtitleSearch: Starting search for:', effectiveQuery)
+    scrollAfterSearch.current = phone && page === 1
+    if (phone) {
+      titleField.current?.blur()
+      setFilters(false)
+    }
     console.log('🎯 Current type value:', type)
     setLoading(true)
     if (page === 1) {
       searchResults.current = []
       setShows([])
+      setOpenedSource(false)
       setHasMore(false)
       setLastSearch(null)
       setShowEpisodes(new Map())
@@ -625,31 +631,48 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
     }
 
     try {
-      const params = new URLSearchParams({
+      const params = (page > 1 || origin==='english') && lastSearch ? new URLSearchParams(lastSearch.search) : sourceSearchParams(new URLSearchParams({
         query: effectiveQuery,
         languages: osLanguages(searchLanguage),
         per_page: '200', // Get more results for better coverage
-      })
-
-      // Add type filter only if specifically requested (not 'all')
-      if (type && type !== 'all') {
-        console.log('🎯 Adding type filter:', type)
-        params.set('type', type)
-      } else {
-        console.log('🎯 Skipping type filter (type is "all" or empty)')
+        ...(yearFilter ? {year:yearFilter} : {}),
+        ...(typeFilter === 'movie' ? { type: 'movie' } : {}),
+      }).toString())
+      if (origin === 'english') params.set('languages', 'en')
+      if (picked) {
+        params.set(picked.type === 'movie' ? 'imdb_id' : 'parent_imdb_id', picked.imdbId)
+        params.set('query',picked.title)
+        if (picked.type === 'episode') for (const key of ['season_number','episode_number']) {
+          const number = new URLSearchParams(lastSearch?.search).get(key)
+          if (number) params.set(key,number)
+        }
+      }
+      const titleQuery = params.get('query') || effectiveQuery
+      seriesScope.current = new URLSearchParams()
+      if (params.get('type') === 'episode') {
+        typeFilter = 'episode'
+        for (const key of ['season_number', 'episode_number']) {
+          const value = params.get(key)
+          if (value) seriesScope.current.set(key, value)
+        }
       }
 
-      // Add additional filters
-      if (year) params.set('year', year)
-      if (trustedOnly) params.set('trusted_sources', 'only')
-      if (!includeAI) {
-        params.set('ai_translated', 'exclude')
-        params.set('machine_translated', 'exclude')
+      if (page === 1 && origin !== 'english') {
+        if (typeFilter !== 'all') params.set('type', typeFilter)
+        if (onlyTrusted) params.set('trusted_sources', 'only')
+        if (!withAI) {
+          params.set('ai_translated', 'exclude')
+          params.set('machine_translated', 'exclude')
+        }
+      } else if (page>1 && lastSearch?.scope) {
+        for (const [k,v] of Object.entries(lastSearch.scope)) params.set(k,v)
       }
-
-      // Add page parameter
-      params.set('page', String(page))
-
+      params.set('page',String(page))
+      if (!toOpenSubtitlesLanguageCodes(searchLanguage).length) {
+        const finder = recordSearch({query:effectiveQuery,origin,language:searchLanguage,matched:0,displayed:0})
+        setLastSearch({ query: effectiveQuery, target, language: searchLanguage, found: 0, search: params.toString(),finder })
+        return
+      }
       const response = await fetch(`/api/opensubtitles/search?${params}`)
 
       if (!response.ok) {
@@ -659,81 +682,48 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
       }
 
       const data: SearchResponse = await response.json()
-      analytics.subtitleSearchCompleted('opensubtitles', searchLanguage, data.total_count)
       console.log('📊 Raw API data:', data.data.length, 'subtitles')
       searchResults.current = Array.from(new Map([...searchResults.current, ...data.data].map(item => [item.id, item])).values())
       setCurrentPage(page)
       setHasMore(page < data.total_pages)
-      let groupedShows = groupSubtitles(searchResults.current, effectiveQuery)
+      const groupedShows = groupSubtitles(searchResults.current, titleQuery)
       console.log('🎭 Grouped shows:', groupedShows.length, 'shows')
 
-      // If no TV series found and we're searching for "all", try specific episode search
-      const hasEpisodes = groupedShows.some(show => show.feature_type === 'Episode')
-      if (page === 1 && !hasEpisodes && type === 'all' && groupedShows.length < 5) {
-        console.log('🔄 No TV series found, trying episode-specific search...')
-
-        try {
-          const episodeParams = new URLSearchParams({
-            query: effectiveQuery,
-            languages: osLanguages(searchLanguage),
-            per_page: '100',
-            type: 'episode'
-          })
-
-          if (year) episodeParams.set('year', year)
-          if (trustedOnly) episodeParams.set('trusted_sources', 'only')
-          if (!includeAI) {
-            episodeParams.set('ai_translated', 'exclude')
-            episodeParams.set('machine_translated', 'exclude')
-          }
-
-          const episodeResponse = await fetch(`/api/opensubtitles/search?${episodeParams}`)
-          if (episodeResponse.ok) {
-            const episodeData: SearchResponse = await episodeResponse.json()
-            console.log('📺 Episode search data:', episodeData.data.length, 'episodes')
-
-            if (episodeData.data.length > 0) {
-              const episodeShows = groupSubtitles(episodeData.data, effectiveQuery)
-              console.log('📺 Episode shows:', episodeShows.length, 'shows')
-
-              // Merge with existing results, prioritizing TV series
-              const allShows = [...episodeShows, ...groupedShows]
-              groupedShows = allShows.filter((show, index, self) =>
-                index === self.findIndex(s => s.imdb_id === show.imdb_id && s.title === show.title)
-              )
-            }
-          }
-        } catch (error) {
-          console.error('Episode search failed:', error)
-        }
-      }
-
+      const matching = groupedShows.filter(show => titleMatchesQuery(show.title, titleQuery, show.movie_subtitles?.map(item => item.attributes.release)))
+      const matched = matching.length
+      const exact = matching.filter(s=>exactTitle(s.title,titleQuery,s.year))
+      const single = exact.length===1 ? exact[0] : matched === 1 && !data.choices?.length ? matching[0] : undefined
+      const finder = page > 1 ? lastSearch?.finder : recordSearch({
+        query:effectiveQuery,origin,language:searchLanguage,matched,displayed:groupedShows.length,
+        suggestion:!matched ? data.suggestion : undefined,year:params.get('year') || undefined,episode:params.has('episode_number'),
+        title:single ? single.title + (single.feature_type==='Movie' && single.year ? ' ('+single.year+')' : '') : undefined,medium:single ? single.feature_type==='Movie' ? 'movie' : 'tv' : undefined,
+      })
+      analytics.subtitleSearchCompleted('opensubtitles', searchLanguage, data.total_count, { displayed: groupedShows.length, matched })
       setShows(groupedShows)
       setTotalCount(data.total_count)
+      const choices = page > 1 || picked || origin==='english' ? lastSearch?.choices : data.choices
       setLastSearch({
-        query: effectiveQuery,
-        language: searchLanguage,
-        found: groupedShows.filter((show) => titleMatchesQuery(show.title, effectiveQuery)).length,
+        query: effectiveQuery, target, finder, choices, selected: picked?.imdbId || data.scope?.imdb_id || data.scope?.parent_imdb_id,
+        suggestion: !matched ? data.suggestion : undefined, scope:data.scope, incomplete:data.incomplete,
+        search: page > 1 && lastSearch ? lastSearch.search : params.toString(), language: searchLanguage, found: matched,
       })
 
       // Auto-expand first show if there's only one
-      if (page === 1 && groupedShows.length === 1) {
+      if (page === 1 && groupedShows.length === 1 && !data.suggestion) {
         const firstShow = groupedShows[0]
         const showKey = firstShow.feature_type === 'Episode'
           ? `series-${firstShow.imdb_id}-${firstShow.title}`
           : `${firstShow.imdb_id}-${firstShow.title}-${firstShow.year}`
 
         setExpandedShows(prev => new Set(prev).add(showKey))
+        if (params.has('season_number')) {
+          setExpandedSeasons(new Set([showKey + '-season-' + params.get('season_number')]))
+        }
         // Load episodes for the first show
         if (firstShow.feature_type === 'Episode') void loadShowEpisodes(firstShow, searchLanguage, 1, true)
       }
 
-      if (groupedShows.length === 0) {
-        // Non-English misses get the translate card below instead of a dead-end toast.
-        if (searchLanguage === 'en') toast.info(t.noResults)
-      } else {
-        toast.success(t.found(groupedShows.length))
-      }
+      if (groupedShows.length > 0) toast.success(t.found(groupedShows.length))
     } catch (error) {
       console.error('Search error:', error)
       toast.error(error instanceof Error ? error.message : t.searchError)
@@ -766,28 +756,52 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
 
   const showEnglishInstead = () => {
     if (!lastSearch) return
+    setWantedLanguage(lastSearch.language)
     setLanguage('en')
-    void handleSearch(lastSearch.query, 'en')
+    void handleSearch(lastSearch.query, 'en', 1, undefined, 'english')
   }
-
-  const translateHref = (sourceLanguage: string, title?: string, from = 'subtitle-search') => {
-    const params = new URLSearchParams({ from, sourceLanguage })
-    if (wantedLanguage && wantedLanguage !== sourceLanguage) params.set('targetLanguage', wantedLanguage)
-    if (title) params.set('title', title)
-    return `${langPrefix}/translate?${params.toString()}`
-  }
-
-  const translateLabel = (sourceLanguage: string) =>
-    wantedLanguage && wantedLanguage !== sourceLanguage ? t.translateTo(getLanguageLabel(wantedLanguage)) : t.translate
 
   useEffect(() => {
     if (autoSearchDone.current) return
-    const initialQuery = new URLSearchParams(window.location.search).get('q')?.trim()
-    if (!initialQuery) return
+    const initial = new URLSearchParams(window.location.search)
+    const initialQuery = initial.get('q')?.trim()
+    if (!initialQuery) {
+      const language = initial.get('targetLanguage')
+      if (language && SEARCHABLE_CODES.has(language)) {
+        setLanguage(language)
+        setWantedLanguage(language === 'en' ? null : language)
+      }
+      return
+    }
     autoSearchDone.current = true
     setQuery(initialQuery)
-    void handleSearch(initialQuery)
+    const target = initial.get('targetLanguage')
+    if (target && SEARCHABLE_CODES.has(target)) setWantedLanguage(target)
+    const mediaType = initial.get('type')
+    if (mediaType === 'episode' || mediaType === 'movie') setType(mediaType)
+    if (/^\d{4}$/.test(initial.get('year') || '')) setYear(initial.get('year')!)
+    const requested = initial.get('searchLanguage')
+    const source = requested && SEARCHABLE_CODES.has(requested) ? requested : 'en'
+    setLanguage(source)
+    if (requested && !target) setWantedLanguage(source === 'en' ? null : source)
+    setTrustedOnly(initial.get('trusted') === '1')
+    setIncludeAI(initial.get('includeAI') === '1')
+    void handleSearch(initialQuery, source, 1, initial, 'link')
   }, [])
+
+  const consumed = useRef<typeof transfer>(undefined)
+  useEffect(()=>{
+    if (!transfer || transfer === consumed.current || loading) return
+    consumed.current = transfer
+    setType('all')
+    setYear('')
+    setTrustedOnly(false)
+    setIncludeAI(false)
+    setQuery(transfer.query)
+    setLanguage(transfer.language)
+    setWantedLanguage(transfer.language==='en'?null:transfer.language)
+    void handleSearch(transfer.query,transfer.language,1,undefined,'anime')
+  },[transfer,loading])
 
   const toggleShow = async (showKey: string, show: Show) => {
     const newExpanded = new Set(expandedShows)
@@ -813,26 +827,16 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
     setExpandedSeasons(newExpanded)
   }
 
-  const handleDownload = (subtitle: GroupedSubtitle) => {
-    analytics.subtitleSourceOpened('opensubtitles')
-    window.open(subtitle.attributes.download_url, '_blank')
-    toast.info(t.redirecting)
-  }
-
-
-
   const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString(isCs ? 'cs-CZ' : 'en-US')
+    return new Date(dateString).toLocaleDateString(uiLocale)
   }
 
   // Accepts SubtitleBot codes and OpenSubtitles codes (pt-br, zh-cn, ...).
   const getLanguageLabel = (code: string) => {
     const entry = LANGUAGE_BY_CODE.get(fromOpenSubtitlesLanguageCode(code).code)
     if (!entry) return code.toUpperCase()
-    return isCs ? entry.nativeName : entry.name
+    return languageName(entry.code, uiLocale, entry.name)
   }
-
-  const toAppLanguage = (osCode: string) => fromOpenSubtitlesLanguageCode(osCode).code
 
   // Helper function to get OpenSubtitles image URL from a group of subtitles
   const getOpenSubtitlesImageUrl = (subtitles: GroupedSubtitle[]): string | undefined => {
@@ -848,139 +852,96 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
   }
 
   return (
-    <div className="space-y-6">
-      {/* Search Form */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center space-x-2">
-            <Search className="h-5 w-5" />
-            <span>{t.title}</span>
-          </CardTitle>
-          <CardDescription>
-            {t.description}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="lg:col-span-2">
-              <Input
-                placeholder={t.queryPlaceholder}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleSearch()}
-              />
-            </div>
-            <Select value={language} onValueChange={handleLanguageChange}>
-              <SelectTrigger aria-label="Subtitle language">
-                <SelectValue placeholder="Language" />
-              </SelectTrigger>
-              <SelectContent>
-                {LANGUAGE_OPTIONS.map(lang => (
-                  <SelectItem key={lang.code} value={lang.code}>
-                    {isCs ? lang.nativeName : lang.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={type} onValueChange={(value) => setType(value as 'movie' | 'episode' | 'all')}>
-              <SelectTrigger aria-label="Movie or TV show">
-                <SelectValue placeholder="Type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t.typeAll}</SelectItem>
-                <SelectItem value="movie">{t.typeMovie}</SelectItem>
-                <SelectItem value="episode">{t.typeSeries}</SelectItem>
-              </SelectContent>
-            </Select>
+    <div className="sb-find-content">
+      <form className="sb-search" onSubmit={event => { event.preventDefault(); if (!loading) void handleSearch() }}>
+        <div className="sb-search-line">
+          <label className="sb-query">
+            <Search aria-hidden="true" size={22} />
+            <input ref={titleField} type="search" enterKeyHint="search" aria-label={t.queryPlaceholder}
+              disabled={loading} maxLength={160} placeholder={t.queryPlaceholder} value={query} onChange={event => setQuery(event.target.value)} />
+          </label>
+          <div className="sb-chooser">
+            <Languages size={19} aria-hidden="true" />
+            <MobileLanguagePicker label={tr('Subtitle language')} locale={locale}
+              value={language} onChange={handleLanguageChange} disabled={loading} />
           </div>
-
-          {/* Advanced Search Options */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Input
-              placeholder={t.yearPlaceholder}
-              value={year}
-              onChange={(e) => setYear(e.target.value)}
-              className="max-w-32"
-            />
-            <div className="flex items-center space-x-2">
-              <input
-                type="checkbox"
-                id="includeAI"
-                checked={includeAI}
-                onChange={(e) => setIncludeAI(e.target.checked)}
-                className="rounded"
-              />
-              <label htmlFor="includeAI" className="text-sm text-gray-700 dark:text-foreground">
-                {t.includeAI}
-              </label>
-            </div>
-            <div className="flex items-center space-x-2">
-              <input
-                type="checkbox"
-                id="trustedOnly"
-                checked={trustedOnly}
-                onChange={(e) => setTrustedOnly(e.target.checked)}
-                className="rounded"
-              />
-              <label htmlFor="trustedOnly" className="text-sm text-gray-700 dark:text-foreground">
-                {t.trustedOnly}
-              </label>
-            </div>
+          <button type="button" className="sb-filters" aria-expanded={filters} aria-label={tr('Filters')}
+            aria-controls="finder-filters" onClick={() => setFilters(!filters)}>
+            <SlidersHorizontal size={18}/><span>{tr('Filters')}</span>{filterCount ? ' (' + filterCount + ')' : ''}
+          </button>
+          <button type="submit" className="sb-submit" disabled={loading}>
+            {loading ? <Loader2 className="animate-spin" size={18} /> : null}{loading ? t.searching : t.search}
+            {!loading && <ArrowRight size={18}/>}
+          </button>
+        </div>
+      </form>
+      <div className="sb-search-below">
+        <div id="finder-filters" hidden={!filters}>
+          <div className="sb-filter-grid">
+            <select className="h-11 min-w-0 rounded-lg border bg-card px-3" aria-label={tr('Movie or TV show')} value={type}
+              onChange={e => setType(e.target.value as 'movie' | 'episode' | 'all')}>
+              <option value="all">{t.typeAll}</option>
+              <option value="movie">{t.typeMovie}</option>
+              <option value="episode">{t.typeSeries}</option>
+            </select>
+            <Input placeholder={t.yearPlaceholder} value={year} onChange={e => setYear(e.target.value)}
+              className="h-11 bg-card text-base" inputMode="numeric" aria-label={t.yearPlaceholder} />
+            <label><input type="checkbox" checked={includeAI} onChange={e => setIncludeAI(e.target.checked)} />{t.includeAI}</label>
+            <label><input type="checkbox" checked={trustedOnly} onChange={e => setTrustedOnly(e.target.checked)} />{t.trustedOnly}</label>
           </div>
-
-          <div className="flex justify-between items-center">
-            <Button onClick={() => {
-              console.log('🔘 Search button clicked')
-              handleSearch()
-            }} disabled={loading}>
-              {loading ? t.searching : t.search}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Nothing in the visitor's language: the moment translation is worth paying for */}
-      {!loading && lastSearch && lastSearch.found === 0 && lastSearch.language !== 'en' && (
-        <Card className="border-blue-300 bg-blue-50 dark:border-blue-800/50 dark:bg-blue-950/30">
-          <CardContent className="p-5 sm:p-6 space-y-3">
-            <h3 className="text-lg font-semibold text-blue-950 dark:text-blue-100">
-              {t.missingTitle(getLanguageLabel(lastSearch.language), lastSearch.query)}
-            </h3>
-            <p className="text-sm text-blue-900/80 dark:text-blue-200/80">
-              {t.missingBody(getLanguageLabel(lastSearch.language))}
-            </p>
-            <div className="flex flex-col sm:flex-row gap-2">
-              <Button onClick={showEnglishInstead}>
-                <Search className="h-4 w-4 mr-2" />
-                {t.showEnglish}
-              </Button>
-              <Button asChild variant="outline">
-                <a href={translateHref('en', lastSearch.query, 'subtitle-search-missing')}>
-                  {t.translateNow(getLanguageLabel(lastSearch.language))}
-                </a>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+        </div>
+        <SavedTitles result={lastSearch} settings={filters} />
+      </div>
+      {phone && lastSearch && <div ref={resultsStart} className="scroll-mt-20" />}
+      {!loading && lastSearch && <>
+        {lastSearch.found===0 && <GenerationLink key={lastSearch.finder || lastSearch.search}
+          from="search" target={lastSearch.target || lastSearch.language}/>}
+        <TitleChoices choices={lastSearch.choices || []} suggestion={lastSearch.suggestion} selected={lastSearch.selected}
+          correct={word=>{
+            const params = new URLSearchParams(lastSearch.search)
+            const season = params.get('season_number'), episode = params.get('episode_number')
+            const corrected = word + (season ? ' S'+season+(episode?'E'+episode:'') : '') + (params.has('year') ? ' ('+params.get('year')+')' : '')
+            searchStep(lastSearch.finder,'accepted')
+            setQuery(corrected)
+            void handleSearch(corrected, lastSearch.language, 1, undefined, 'suggestion')
+          }}
+          pick={item=>{
+            setQuery(item.title)
+            void handleSearch(item.title, lastSearch.language, 1, undefined, 'choice', item)
+          }}/>
+        {lastSearch.found === 0 && !lastSearch.suggestion && (lastSearch.incomplete
+          ? <p role="status" className="my-4 text-sm">{tr('Could not check other releases right now.')}</p>
+          : <MissingSubtitles key={lastSearch.search} locale={locale} language={lastSearch.language === 'en' && wantedLanguage ? wantedLanguage : lastSearch.language}
+            finder={lastSearch.finder} search={lastSearch.search} showEnglish={showEnglishInstead} />)}
+        {lastSearch.found===0 && <ResultRating key={lastSearch.finder || lastSearch.search}
+          source="missing" target={lastSearch.target || lastSearch.language}/>}
+      </>}
 
       {/* Results */}
       {shows.length > 0 && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
+        <div className="sb-results space-y-4" onClickCapture={event=>{
+          if(event.target instanceof Element && event.target.closest('a[target="_blank"]'))setOpenedSource(true)
+        }}>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
             <h3 className="text-lg font-semibold">
               {t.found(shows.length)}
             </h3>
+            {!loading && lastSearch && lastSearch.found > 0 &&
+              <GenerationLink key={lastSearch.finder || lastSearch.search} from="results"
+                series={shows.some(show=>show.feature_type==='Episode')}
+                target={lastSearch.target || lastSearch.language}/>}
           </div>
+          {lastSearch && lastSearch.found>0 && openedSource &&
+            <ResultRating key={lastSearch.finder || lastSearch.search} source="search" target={lastSearch.target || lastSearch.language}/>}
           {lastSearch?.language === 'en' && wantedLanguage && (
-            <p className="rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-800/40 dark:bg-blue-950/30 dark:text-blue-200">
+            <p className="rounded-xl border bg-card px-4 py-3 text-sm font-medium">
               {t.needLanguage(getLanguageLabel(wantedLanguage))}
             </p>
           )}
 
           {hasMore && lastSearch && (
             <Button disabled={loading} variant="outline" onClick={() => handleSearch(lastSearch.query, lastSearch.language, currentPage + 1)}>
-              {isCs ? 'Načíst další výsledky' : 'Load more results'}
+              {isCs ? 'Načíst další výsledky' : tr("Load more results")}
             </Button>
           )}
           <div className="space-y-4">
@@ -992,111 +953,33 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
               const isExpanded = expandedShows.has(showKey)
 
               return (
-                <Card key={showKey} className="overflow-hidden shadow-lg hover:shadow-xl transition-all duration-300 border-l-4 border-l-blue-500">
+                <Card key={showKey} className="sb-found overflow-hidden rounded-xl shadow-none">
                   <Collapsible open={isExpanded} onOpenChange={() => toggleShow(showKey, show)}>
                     <CollapsibleTrigger asChild>
-                      <CardHeader className="cursor-pointer hover:bg-gradient-to-r hover:from-blue-50 hover:to-purple-50 dark:hover:from-accent dark:hover:to-muted transition-all duration-300 p-6">
-                        <div className="flex items-start justify-between">
-                          <div className="flex items-start space-x-4">
-                            {/* Enhanced TMDB Thumbnail */}
-                            <div className="relative">
-                              <TMDBImage
-                                tmdbId={show.tmdb_id}
-                                type={show.feature_type === 'Movie' ? 'movie' : 'tv'}
-                                title={show.title}
-                                year={show.year}
-                                className="w-20 h-30 flex-shrink-0 shadow-md"
-                                openSubtitlesImageUrl={
-                                  show.feature_type === 'Movie'
-                                    ? getOpenSubtitlesImageUrl(show.movie_subtitles || [])
-                                    : getOpenSubtitlesImageUrl(show.subtitles || [])
-                                }
-                              />
-                              {/* Media type badge */}
-                              <div className="absolute -top-2 -right-2">
-                                {show.feature_type === 'Movie' ? (
-                                  <div className="bg-blue-500 dark:bg-blue-600 text-white p-1 rounded-full shadow-lg">
-                                    <Film className="h-3 w-3" />
-                                  </div>
-                                ) : (
-                                  <div className="bg-green-500 dark:bg-green-600 text-white p-1 rounded-full shadow-lg">
-                                    <Tv className="h-3 w-3" />
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center space-x-2 mb-2">
-                                <CardTitle className="text-xl font-bold text-gray-900 truncate">
-                                  {show.title}
-                                </CardTitle>
-                                <Badge variant="secondary" className="text-xs">
-                                  {show.year}
-                                </Badge>
-                              </div>
-
-                              <div className="text-sm text-gray-600 mb-3">
-                                <div className="flex items-center space-x-4">
-                                  <span className="font-medium">
-                                    {show.feature_type === 'Movie' ? t.movieLabel : t.seriesLabel}
-                                  </span>
-                                  {show.tmdb_id && (
-                                    <span className="text-xs bg-gray-100 dark:bg-muted px-2 py-1 rounded">
-                                      TMDB: {show.tmdb_id}
-                                    </span>
-                                  )}
-                                  {show.imdb_id && (
-                                    <span className="text-xs bg-yellow-100 dark:bg-yellow-900/30 px-2 py-1 rounded">
-                                      IMDb: {show.imdb_id}
-                                    </span>
-                                  )}
-                                </div>
-                              </div>
-
-                              {/* Subtitle count and quality indicators */}
-                              <div className="flex items-center space-x-3 text-sm">
-                                <Badge variant="outline" className="bg-blue-50 dark:bg-blue-950/30">
-                                  {t.subtitleCount(show.feature_type === 'Movie'
-                                    ? (show.movie_subtitles?.length || 0)
-                                    : (show.total_subtitles || 0))}
-                                </Badge>
-                                {((show.feature_type === 'Movie' ? show.movie_subtitles : show.subtitles) || []).some(s => s.attributes.from_trusted) && (
-                                  <Badge variant="outline" className="bg-green-50 dark:bg-green-950/30 text-green-700 dark:text-green-300">
-                                    ✓ {t.trusted}
-                                  </Badge>
-                                )}
-                                {((show.feature_type === 'Movie' ? show.movie_subtitles : show.subtitles) || []).some(s => s.attributes.hd) && (
-                                  <Badge variant="outline" className="bg-purple-50 dark:bg-purple-950/30 text-purple-700 dark:text-purple-300">
-                                    HD
-                                  </Badge>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                          <div className="flex items-center space-x-2">
-                            <Badge variant="outline">
-                              {t.subtitleCount(show.total_subtitles || 0)}
-                            </Badge>
-                            {isExpanded ? (
-                              <ChevronDown className="h-4 w-4" />
-                            ) : (
-                              <ChevronRight className="h-4 w-4" />
-                            )}
-                          </div>
-                        </div>
-                      </CardHeader>
+                      <button type="button" className="flex w-full items-center gap-4 p-4 text-start transition-colors hover:bg-muted/70 sm:px-5">
+                        <TMDBImage tmdbId={show.tmdb_id}
+                          type={show.feature_type === 'Movie' ? 'movie' : 'tv'}
+                          className="w-12 shrink-0 rounded-lg sm:w-16"
+                          openSubtitlesImageUrl={getOpenSubtitlesImageUrl((show.feature_type === 'Movie' ? show.movie_subtitles : show.subtitles) || [])} />
+                        <span className="min-w-0 flex-1 space-y-1">
+                          <strong className="block text-lg leading-tight tracking-tight [overflow-wrap:anywhere]">{show.title}</strong>
+                          <span className="block text-sm text-muted-foreground">
+                            {show.year || ''} · {show.feature_type === 'Movie' ? tr('Movie') : tr('TV series')} · {t.subtitleCount(show.feature_type === 'Movie' ? (show.movie_subtitles?.length || 0) : (show.total_subtitles || 0))}
+                          </span>
+                        </span>
+                        <ChevronDown size={20} className={isExpanded ? 'rotate-180' : ''} />
+                      </button>
                     </CollapsibleTrigger>
 
                     <CollapsibleContent>
-                      <CardContent className="pt-0">
+                      <CardContent className="px-2 pt-0 sm:px-6">
                         {show.feature_type === 'Movie' && show.movie_subtitles ? (
                           // Movie subtitles
                           <div className="space-y-3">
                             {(show.movie_subtitles || []).map((subtitle) => (
-                              <div key={subtitle.id} className="border rounded-lg p-4 bg-gray-50 dark:bg-card dark:border-border">
-                                <div className="flex items-start justify-between">
-                                  <div className="flex-1 space-y-2">
+                              <div key={subtitle.id} className="border-t py-4 px-2 sm:px-0">
+                                <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+                                  <div className="min-w-0 flex-1 space-y-2 [overflow-wrap:anywhere]">
                                     <div className="flex flex-wrap gap-2">
                                       <Badge variant="secondary">
                                         {getLanguageLabel(subtitle.attributes.language)}
@@ -1105,10 +988,10 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
                                         <Badge variant="outline" className="text-green-600">HD</Badge>
                                       )}
                                       {subtitle.attributes.hearing_impaired && (
-                                        <Badge variant="outline" className="text-blue-600">{t.hearingImpaired}</Badge>
+                                        <Badge variant="outline" className="text-foreground">{t.hearingImpaired}</Badge>
                                       )}
                                       {subtitle.attributes.from_trusted && (
-                                        <Badge variant="outline" className="text-purple-600 dark:text-purple-400">{t.trusted}</Badge>
+                                        <Badge variant="outline" className="text-muted-foreground">{t.trusted}</Badge>
                                       )}
                                       {subtitle.attributes.ai_translated && (
                                         <Badge variant="outline" className="text-orange-600 dark:text-orange-400">{t.aiTranslation}</Badge>
@@ -1119,7 +1002,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
                                       {t.release}: {subtitle.attributes.release}
                                     </p>
 
-                                    <div className="flex items-center space-x-4 text-sm text-muted-foreground">
+                                    <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
                                       <div className="flex items-center space-x-1">
                                         <Download className="h-4 w-4" />
                                         <span>{subtitle.attributes.download_count.toLocaleString()}</span>
@@ -1147,25 +1030,8 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
                                     )}
                                   </div>
 
-                                  <div className="ml-4 flex flex-col space-y-2">
-                                    <Button
-                                      onClick={() => handleDownload(subtitle)}
-                                      size="sm"
-                                      className="flex items-center space-x-2"
-                                    >
-                                      <ExternalLink className="h-4 w-4" />
-                                      <span>{t.download}</span>
-                                    </Button>
-                                    <Button
-                                      onClick={() => window.open(translateHref(toAppLanguage(subtitle.attributes.language), `${show.title} (${show.year})`), '_blank')}
-                                      size="sm"
-                                      variant="outline"
-                                      className="text-xs"
-                                    >
-                                      {translateLabel(toAppLanguage(subtitle.attributes.language))}
-                                    </Button>
-
-                                  </div>
+                                  <SourceActions finder={lastSearch?.finder} attributes={subtitle.attributes} title={show.title + ' (' + show.year + ')'}
+                                    locale={locale} target={wantedLanguage} />
                                 </div>
                               </div>
                             ))}
@@ -1175,7 +1041,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
                           <div className="space-y-4">
                             {(episodePages.get(showKey)?.page || 0) < (episodePages.get(showKey)?.total || 0) && (
                               <Button disabled={episodeLoading} variant="outline" onClick={() => loadShowEpisodes(show, lastSearch?.language || language, (episodePages.get(showKey)?.page || 1) + 1)}>
-                                {isCs ? 'Načíst další titulky / díly' : 'Load more subtitles / episodes'}
+                                {isCs ? 'Načíst další titulky / díly' : tr("Load more subtitles / episodes")}
                               </Button>
                             )}
                             {(() => {
@@ -1184,7 +1050,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
                                 return (
                                   <div className="p-4 text-center text-muted-foreground">
                                     {episodeLoading ? t.loadingEpisodes : (
-                                      <Button variant="outline" onClick={() => loadShowEpisodes(show)}>{isCs ? 'Zkusit znovu' : 'Retry'}</Button>
+                                      <Button variant="outline" onClick={() => loadShowEpisodes(show)}>{isCs ? 'Zkusit znovu' : tr("Retry")}</Button>
                                     )}
                                   </div>
                                 )
@@ -1214,7 +1080,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
                                     </CollapsibleTrigger>
 
                                     <CollapsibleContent>
-                                      <div className="px-4 pb-4 space-y-3">
+                                      <div className="px-1 pb-2 sm:px-4 sm:pb-4 space-y-3">
                                         {(season.episodes || []).map((episode) => (
                                           <div key={`${seasonKey}-episode-${episode.episode_number}`} className="border rounded-lg p-3 bg-gray-50 dark:bg-card dark:border-border">
                                             <div className="mb-3">
@@ -1228,8 +1094,8 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
 
                                             <div className="space-y-2">
                                               {(episode.subtitles || []).map((subtitle) => (
-                                                <div key={subtitle.id} className="flex items-center justify-between p-2 bg-white dark:bg-background rounded border dark:border-border">
-                                                  <div className="flex-1">
+                                                <div key={subtitle.id} className="flex flex-col gap-2 p-2 md:flex-row md:items-center md:justify-between bg-white dark:bg-background rounded border dark:border-border">
+                                                  <div className="min-w-0 flex-1">
                                                     <div className="flex flex-wrap gap-1 mb-1">
                                                       <Badge variant="secondary" className="text-xs">
                                                         {getLanguageLabel(subtitle.attributes.language)}
@@ -1238,13 +1104,13 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
                                                         <Badge variant="outline" className="text-xs text-green-600 dark:text-green-400">HD</Badge>
                                                       )}
                                                       {subtitle.attributes.hearing_impaired && (
-                                                        <Badge variant="outline" className="text-xs text-blue-600 dark:text-blue-400">HI</Badge>
+                                                        <Badge variant="outline" className="text-xs text-foreground dark:text-blue-400">{tr("HI")}</Badge>
                                                       )}
                                                       {subtitle.attributes.from_trusted && (
-                                                        <Badge variant="outline" className="text-xs text-purple-600 dark:text-purple-400">✓</Badge>
+                                                        <Badge variant="outline" className="text-xs text-muted-foreground">✓</Badge>
                                                       )}
                                                     </div>
-                                                    <p className="text-xs text-muted-foreground truncate">
+                                                    <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                                                       {subtitle.attributes.release}
                                                     </p>
                                                     <div className="flex items-center space-x-3 text-xs text-muted-foreground mt-1">
@@ -1254,32 +1120,15 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
                                                       )}
                                                     </div>
                                                   </div>
-                                                  <div className="flex space-x-1">
-                                                    <Button
-                                                      onClick={() => handleDownload(subtitle)}
-                                                      size="sm"
-                                                      variant="outline"
-                                                      className="text-xs px-2 py-1"
-                                                      title={t.download}
-                                                    >
-                                                      <ExternalLink className="h-3 w-3" />
-                                                    </Button>
-                                                    <Button
-                                                      onClick={() => window.open(translateHref(toAppLanguage(subtitle.attributes.language), `${show.title} S${String(season.season_number).padStart(2, '0')}E${String(episode.episode_number).padStart(2, '0')}`), '_blank')}
-                                                      size="sm"
-                                                      variant="outline"
-                                                      className="text-xs px-2 py-1"
-                                                      title={translateLabel(toAppLanguage(subtitle.attributes.language))}
-                                                    >
-                                                      Translate
-                                                    </Button>
-
-                                                  </div>
+                                                  <SourceActions finder={lastSearch?.finder} attributes={subtitle.attributes} locale={locale} target={wantedLanguage}
+                                                    title={show.title + ' S' + String(season.season_number).padStart(2, '0') + 'E' + String(episode.episode_number).padStart(2, '0')} />
                                                 </div>
                                               ))}
                                             </div>
                                           </div>
                                         ))}
+                                        <GenerationLink from="season-results" series
+                                          target={lastSearch?.target || lastSearch?.language || language}/>
                                       </div>
                                     </CollapsibleContent>
                                   </Collapsible>
@@ -1299,7 +1148,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en' }: { locale?: 'en' | 
         </div>
       )}
 
-
+      {children}
     </div>
   )
 }

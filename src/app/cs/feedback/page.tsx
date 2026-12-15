@@ -41,13 +41,6 @@ export default function CzechFeedbackPage() {
     // Generate initial math question
     generateMathQuestion()
 
-    // Debug: Log user info on page load
-    console.log('👤 Feedback page loaded - User info:', {
-      uid: user?.uid,
-      email: user?.email,
-      displayName: user?.displayName,
-      isLoggedIn: !!user
-    })
   }, [user])
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -79,27 +72,19 @@ export default function CzechFeedbackPage() {
 
     setIsSubmitting(true)
 
-    // Debug: Log user info
-    console.log('👤 User info when submitting feedback:', {
-      uid: user?.uid,
-      email: user?.email,
-      displayName: user?.displayName,
-      isLoggedIn: !!user
-    })
 
     try {
       const payload = {
         feedback: feedback.trim(),
         timestamp: new Date().toISOString(),
         userAgent: navigator.userAgent,
-        url: window.location.href,
+        url: window.location.pathname,
         locale: 'cs',
         captchaAnswer: userAnswer, // Include CAPTCHA answer for server verification
         userEmail: wantsReply ? userEmail.trim() : user?.email,
         userName: user?.displayName
       }
 
-      console.log('📤 Sending feedback payload:', payload)
 
       const response = await authFetch('/api/feedback', {
         method: 'POST',
@@ -231,7 +216,7 @@ export default function CzechFeedbackPage() {
             </CardTitle>
             <CardDescription>
               Pomozte nám vylepšit SubtitleBot! Sdílejte své myšlenky, návrhy nebo nahlaste problémy.
-              Vaše zpětná vazba je anonymní a pomáhá nám udělat aplikaci lepší pro všechny.
+              Napište, co jste chtěli udělat a co bychom mohli vylepšit.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -349,7 +334,7 @@ export default function CzechFeedbackPage() {
                 ) : (
                   <>
                     <Send className="h-4 w-4 mr-2" />
-                    Odeslat Anonymní Zpětnou Vazbu
+                    Odeslat zpětnou vazbu
                   </>
                 )}
               </Button>

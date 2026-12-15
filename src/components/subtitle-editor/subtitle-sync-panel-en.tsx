@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
@@ -30,6 +31,8 @@ interface SubtitleSyncPanelProps {
 }
 
 export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPanelProps) {
+  const { tr } = useSite()
+
   const [offsetSeconds, setOffsetSeconds] = useState<string>('0')
   const [offsetMilliseconds, setOffsetMilliseconds] = useState<string>('0')
   const [previewMode, setPreviewMode] = useState(false)
@@ -76,8 +79,8 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
     const totalOffsetMs = getTotalOffsetMs()
 
     if (totalOffsetMs === 0) {
-      toast.error('Enter a time offset', {
-        description: 'Offset must be non-zero'
+      toast.error(tr("Enter a time offset"), {
+        description: tr("Offset must be non-zero")
       })
       return
     }
@@ -106,21 +109,21 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
       if (preview) {
         setPreviewEntries(adjustedEntries)
         setPreviewMode(true)
-        toast.info('Sync preview', {
-          description: `Offset: ${totalOffsetMs > 0 ? '+' : ''}${(totalOffsetMs / 1000).toFixed(3)}s`
+        toast.info(tr("Sync preview"), {
+          description: tr("Offset: %1%2s", totalOffsetMs > 0 ? '+' : '', (totalOffsetMs / 1000).toFixed(3))
         })
       } else {
         onEntriesChange(adjustedEntries)
         setPreviewMode(false)
-        toast.success('Sync successful!', {
-          description: `All subtitles shifted by ${totalOffsetMs > 0 ? '+' : ''}${(
+        toast.success(tr("Sync successful!"), {
+          description: tr("All subtitles shifted by %1%2s", totalOffsetMs > 0 ? '+' : '', (
             totalOffsetMs / 1000
-          ).toFixed(3)}s`
+          ).toFixed(3))
         })
       }
     } catch (error: any) {
       toast.error('Sync error', {
-        description: error.message || 'Check the entered values'
+        description: error.message || tr("Check the entered values")
       })
     }
   }, [entries, getTotalOffsetMs, timeToMs, msToTime, onEntriesChange])
@@ -135,7 +138,7 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
   const cancelPreview = useCallback(() => {
     setPreviewMode(false)
     setPreviewEntries([])
-    toast.info('Preview cancelled')
+    toast.info(tr("Preview cancelled"))
   }, [])
 
   // Apply preview
@@ -144,7 +147,7 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
       onEntriesChange(previewEntries)
       setPreviewMode(false)
       setPreviewEntries([])
-      toast.success('Sync applied!')
+      toast.success(tr("Sync applied!"))
     }
   }, [previewEntries, onEntriesChange])
 
@@ -169,9 +172,9 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
               <Clock className="h-5 w-5 text-white" />
             </div>
             <div>
-              <CardTitle className="text-lg">Subtitle Synchronization</CardTitle>
+              <CardTitle className="text-lg">{tr("Subtitle Synchronization")}</CardTitle>
               <CardDescription>
-                Shift the timing of all subtitles at once
+                {tr("Shift the timing of all subtitles at once")}
               </CardDescription>
             </div>
           </div>
@@ -180,8 +183,7 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
           <div className="flex items-start space-x-2 text-sm text-muted-foreground">
             <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
             <p>
-              Use positive values to shift subtitles forward (later) or negative values to shift
-              backward (earlier). For example, +1 second will shift all subtitles 1 second later.
+              {tr("Use positive values to shift subtitles forward (later) or negative values to shift backward (earlier). For example, +1 second will shift all subtitles 1 second later.")}
             </p>
           </div>
         </CardContent>
@@ -192,7 +194,7 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
             <Zap className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-            <span>Offset Settings</span>
+            <span>{tr("Offset Settings")}</span>
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -201,7 +203,7 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
             <div className="space-y-2">
               <Label className="flex items-center space-x-2">
                 <Clock className="h-4 w-4" />
-                <span>Seconds</span>
+                <span>{tr("Seconds")}</span>
               </Label>
               <Input
                 type="number"
@@ -213,14 +215,14 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
                 disabled={previewMode}
               />
               <p className="text-xs text-muted-foreground">
-                Whole seconds (can be negative)
+                {tr("Whole seconds (can be negative)")}
               </p>
             </div>
 
             <div className="space-y-2">
               <Label className="flex items-center space-x-2">
                 <Clock className="h-4 w-4" />
-                <span>Milliseconds</span>
+                <span>{tr("Milliseconds")}</span>
               </Label>
               <Input
                 type="number"
@@ -234,7 +236,7 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
                 disabled={previewMode}
               />
               <p className="text-xs text-muted-foreground">
-                Fine tuning (0-999 ms)
+                {tr("Fine tuning (0-999 ms)")}
               </p>
             </div>
           </div>
@@ -242,7 +244,7 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
           {/* Total Offset Display */}
           <div className="bg-muted/50 rounded-lg p-4">
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium">Total offset:</span>
+              <span className="text-sm font-medium">{tr("Total offset:")}</span>
               <Badge
                 variant={totalOffsetMs === 0 ? 'outline' : totalOffsetMs > 0 ? 'default' : 'destructive'}
                 className="text-lg font-mono px-4 py-1"
@@ -257,7 +259,7 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
 
           {/* Quick Offset Buttons */}
           <div className="space-y-3">
-            <Label className="text-sm font-medium">Quick Presets</Label>
+            <Label className="text-sm font-medium">{tr("Quick Presets")}</Label>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
               <Button
                 variant="outline"
@@ -314,7 +316,7 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
                 className="flex-1 flex items-center justify-center space-x-2"
               >
                 <Eye className="h-4 w-4" />
-                <span>Preview</span>
+                <span>{tr("Preview")}</span>
               </Button>
               <Button
                 onClick={() => applyTimeOffset(false)}
@@ -322,7 +324,7 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
                 className="flex-1 flex items-center justify-center space-x-2 bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700"
               >
                 <CheckCircle className="h-4 w-4" />
-                <span>Apply Sync</span>
+                <span>{tr("Apply Sync")}</span>
               </Button>
               <Button
                 onClick={resetForm}
@@ -330,7 +332,7 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
                 className="flex items-center space-x-2"
               >
                 <RotateCcw className="h-4 w-4" />
-                <span>Reset</span>
+                <span>{tr("Reset")}</span>
               </Button>
             </div>
           ) : (
@@ -340,11 +342,10 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
                   <Info className="h-5 w-5 text-blue-600 dark:text-blue-400 mt-0.5" />
                   <div>
                     <p className="font-medium text-blue-900 dark:text-blue-100">
-                      Preview mode active
+                      {tr("Preview mode active")}
                     </p>
                     <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">
-                      Check the first and last subtitles below. If everything looks good, click
-                      "Confirm".
+                      {tr("Check the first and last subtitles below. If everything looks good, click \"Confirm\".")}
                     </p>
                   </div>
                 </div>
@@ -355,11 +356,11 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
                   className="flex-1 flex items-center justify-center space-x-2 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700"
                 >
                   <CheckCircle className="h-4 w-4" />
-                  <span>Confirm Changes</span>
+                  <span>{tr("Confirm Changes")}</span>
                 </Button>
                 <Button onClick={cancelPreview} variant="outline" className="flex items-center space-x-2">
                   <AlertCircle className="h-4 w-4" />
-                  <span>Cancel</span>
+                  <span>{tr("Cancel")}</span>
                 </Button>
               </div>
             </div>
@@ -372,19 +373,19 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">
-              {previewMode ? 'Preview Changes' : 'Current Subtitles'}
+              {previewMode ? tr("Preview Changes") : tr("Current Subtitles")}
             </CardTitle>
             <CardDescription>
               {previewMode
-                ? 'Check the first and last subtitles before applying'
-                : 'First and last subtitles for reference'}
+                ? tr("Check the first and last subtitles before applying")
+                : tr("First and last subtitles for reference")}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {/* First subtitle */}
             <div className="bg-muted/50 rounded-lg p-4 space-y-2">
               <div className="flex items-center justify-between">
-                <Badge variant="outline">First subtitle</Badge>
+                <Badge variant="outline">{tr("First subtitle")}</Badge>
                 <span className="text-xs text-muted-foreground">#{displayEntries[0].index}</span>
               </div>
               <div className="flex items-center space-x-2 text-sm font-mono text-blue-600 dark:text-blue-400">
@@ -401,7 +402,7 @@ export function SubtitleSyncPanelEn({ entries, onEntriesChange }: SubtitleSyncPa
             {displayEntries.length > 1 && (
               <div className="bg-muted/50 rounded-lg p-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <Badge variant="outline">Last subtitle</Badge>
+                  <Badge variant="outline">{tr("Last subtitle")}</Badge>
                   <span className="text-xs text-muted-foreground">
                     #{displayEntries[displayEntries.length - 1].index}
                   </span>

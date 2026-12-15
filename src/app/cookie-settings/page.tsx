@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,8 @@ import { Cookie, Shield, BarChart3, Target, Settings } from 'lucide-react'
 import Link from 'next/link'
 
 export default function CookieSettingsPage() {
+  const { tr, localPath } = useSite()
+
   const { preferences, hasConsent, updatePreferences, acceptAll, rejectAll } = useCookieConsent()
   const [localPreferences, setLocalPreferences] = useState(preferences)
 
@@ -24,42 +27,42 @@ export default function CookieSettingsPage() {
   const cookieTypes = [
     {
       key: 'necessary' as const,
-      title: 'Necessary Cookies',
-      description: 'These cookies are essential for the website to function properly and cannot be disabled. They include cookies for authentication, security, and basic website features.',
+      title: tr("Necessary Cookies"),
+      description: tr("These cookies are essential for the website to function properly and cannot be disabled. They include cookies for authentication, security, and basic website features."),
       icon: Shield,
       color: 'text-green-600',
       bgColor: 'bg-green-50 dark:bg-green-900/20',
-      examples: ['User login', 'Security tokens', 'Language settings', 'Shopping cart'],
+      examples: [tr("User login"), tr("Security tokens"), tr("Language settings"), tr("Shopping cart")],
       required: true
     },
     {
       key: 'analytics' as const,
-      title: 'Analytics Cookies',
-      description: 'Help us understand how visitors use our website, which pages are most popular, and how visitors navigate through the site.',
+      title: tr("Analytics Cookies"),
+      description: tr("Help us understand how visitors use our website, which pages are most popular, and how visitors navigate through the site."),
       icon: BarChart3,
       color: 'text-blue-600',
       bgColor: 'bg-blue-50 dark:bg-blue-900/20',
-      examples: ['Google Analytics', 'Visit count', 'Time on page', 'Traffic sources'],
+      examples: [tr("Google Analytics"), tr("Visit count"), tr("Time on page"), tr("Traffic sources")],
       required: false
     },
     {
       key: 'marketing' as const,
-      title: 'Marketing Cookies',
-      description: 'Used to display relevant advertisements and measure the effectiveness of advertising campaigns. They may track your activities across websites.',
+      title: tr("Marketing Cookies"),
+      description: tr("Used to display relevant advertisements and measure the effectiveness of advertising campaigns. They may track your activities across websites."),
       icon: Target,
       color: 'text-purple-600',
       bgColor: 'bg-purple-50 dark:bg-purple-900/20',
-      examples: ['Facebook Pixel', 'Google Ads', 'Retargeting', 'Personalized ads'],
+      examples: [tr("Facebook Pixel"), tr("Google Ads"), tr("Retargeting"), tr("Personalized ads")],
       required: false
     },
     {
       key: 'functional' as const,
-      title: 'Functional Cookies',
-      description: 'Enable advanced features and website personalization. Without them, some features may not work properly.',
+      title: tr("Functional Cookies"),
+      description: tr("Enable advanced features and website personalization. Without them, some features may not work properly."),
       icon: Settings,
       color: 'text-orange-600',
       bgColor: 'bg-orange-50 dark:bg-orange-900/20',
-      examples: ['Chat widget', 'Saved preferences', 'Language settings', 'Themes'],
+      examples: [tr("Chat widget"), tr("Saved preferences"), tr("Language settings"), tr("Themes")],
       required: false
     }
   ]
@@ -70,11 +73,10 @@ export default function CookieSettingsPage() {
         <div className="mb-8">
           <div className="flex items-center gap-3 mb-4">
             <Cookie className="h-8 w-8 text-blue-600" />
-            <h1 className="text-3xl font-bold">Cookie Settings</h1>
+            <h1 className="text-3xl font-bold">{tr("Cookie Settings")}</h1>
           </div>
           <p className="text-muted-foreground text-lg">
-            Manage your cookie and privacy preferences.
-            You can change your settings at any time.
+            {tr("Manage your cookie and privacy preferences. You can change your settings at any time.")}
           </p>
         </div>
 
@@ -83,26 +85,26 @@ export default function CookieSettingsPage() {
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Shield className="h-5 w-5" />
-              Current Status
+              {tr("Current Status")}
             </CardTitle>
           </CardHeader>
           <CardContent>
             {hasConsent === null ? (
-              <Badge variant="secondary">Loading...</Badge>
+              <Badge variant="secondary">{tr("Loading...")}</Badge>
             ) : hasConsent ? (
               <div className="flex items-center gap-2">
                 <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
-                  Consent Given
+                  {tr("Consent Given")}
                 </Badge>
                 <span className="text-sm text-muted-foreground">
-                  Your preferences have been saved
+                  {tr("Your preferences have been saved")}
                 </span>
               </div>
             ) : (
               <div className="flex items-center gap-2">
-                <Badge variant="destructive">No Consent</Badge>
+                <Badge variant="destructive">{tr("No Consent")}</Badge>
                 <span className="text-sm text-muted-foreground">
-                  Only necessary cookies are being used
+                  {tr("Only necessary cookies are being used")}
                 </span>
               </div>
             )}
@@ -125,7 +127,7 @@ export default function CookieSettingsPage() {
                         <CardTitle className="text-lg">{cookieType.title}</CardTitle>
                         {cookieType.required && (
                           <Badge className="mt-1 bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
-                            Always Active
+                            {tr("Always Active")}
                           </Badge>
                         )}
                       </div>
@@ -151,7 +153,7 @@ export default function CookieSettingsPage() {
                   </p>
                   
                   <div>
-                    <h4 className="font-medium mb-2">Examples of use:</h4>
+                    <h4 className="font-medium mb-2">{tr("Examples of use:")}</h4>
                     <div className="flex flex-wrap gap-2">
                       {cookieType.examples.map((example, index) => (
                         <Badge key={index} variant="outline" className="text-xs">
@@ -173,38 +175,38 @@ export default function CookieSettingsPage() {
             onClick={rejectAll}
             className="flex-1 sm:flex-none"
           >
-            Reject All
+            {tr("Reject All")}
           </Button>
           <Button
             variant="outline"
             onClick={savePreferences}
             className="flex-1 sm:flex-none"
           >
-            Save Settings
+            {tr("Save Settings")}
           </Button>
           <Button
             onClick={acceptAll}
             className="flex-1 sm:flex-none bg-blue-600 hover:bg-blue-700"
           >
-            Accept All
+            {tr("Accept All")}
           </Button>
         </div>
 
         {/* Additional info */}
         <div className="mt-8 p-4 bg-muted rounded-lg">
-          <h3 className="font-medium mb-2">Additional Information</h3>
+          <h3 className="font-medium mb-2">{tr("Additional Information")}</h3>
           <p className="text-sm text-muted-foreground mb-2">
-            For detailed information about how we use cookies, please see our policies:
+            {tr("For detailed information about how we use cookies, please see our policies:")}
           </p>
           <div className="flex flex-wrap gap-4 text-sm">
-            <Link href="/cookies" className="text-blue-600 hover:underline">
-              Cookie Policy
+            <Link href={localPath("/cookies")} className="text-blue-600 hover:underline">
+              {tr("Cookie Policy")}
             </Link>
-            <Link href="/privacy" className="text-blue-600 hover:underline">
-              Privacy Policy
+            <Link href={localPath("/privacy")} className="text-blue-600 hover:underline">
+              {tr("Privacy Policy")}
             </Link>
-            <Link href="/terms" className="text-blue-600 hover:underline">
-              Terms of Service
+            <Link href={localPath("/terms")} className="text-blue-600 hover:underline">
+              {tr("Terms of Service")}
             </Link>
           </div>
         </div>

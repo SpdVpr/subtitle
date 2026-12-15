@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
@@ -20,6 +21,8 @@ interface CookiePreferences {
 }
 
 export function CookieBannerEN() {
+  const { tr, localPath } = useSite()
+
   const [showBanner, setShowBanner] = useState(true)
   const [showSettings, setShowSettings] = useState(false)
   const [preferences, setPreferences] = useState<CookiePreferences>({
@@ -102,68 +105,27 @@ export function CookieBannerEN() {
   if (!showBanner) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center p-4 pointer-events-none">
-      <Card className="w-full max-w-2xl pointer-events-auto shadow-2xl border-2">
-        <CardContent className="p-6">
+    <div className={showSettings ? 'sb-consent sb-consent-settings' : 'sb-consent'}>
+      <Card className="pointer-events-auto max-h-[85dvh] w-full overflow-y-auto overscroll-contain shadow-xl">
+        <CardContent className={showSettings ? 'p-5' : 'sb-consent-content'}>
           {!showSettings ? (
-            // Simple banner
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <Cookie className="h-6 w-6 text-blue-600 mt-1 flex-shrink-0" />
-                <div className="flex-1">
-                  <h3 className="font-semibold text-lg mb-2">
-                    We use cookies 🍪
-                  </h3>
-                  <p className="text-sm text-muted-foreground mb-4">
-                    We use cookies to ensure proper website functionality, analyze traffic, 
-                    and improve your experience. By clicking "Accept All" you consent to 
-                    the use of all cookies.
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Learn more in our{' '}
-                    <Link href="/cookies" className="text-blue-600 hover:underline">
-                      Cookie Policy
-                    </Link>
-                    {' '}and{' '}
-                    <Link href="/privacy" className="text-blue-600 hover:underline">
-                      Privacy Policy
-                    </Link>
-                    .
-                  </p>
-                </div>
+            <>
+              <p>
+                {tr('We use cookies to run the site and, with your permission, for analytics and marketing.')}{' '}
+                <Link prefetch={false} href={localPath('/cookies')}>{tr('Cookie Policy')}</Link>
+                {' · '}<Link prefetch={false} href={localPath('/privacy')}>{tr('Privacy Policy')}</Link>
+              </p>
+              <div className="sb-consent-actions">
+                <button type="button" onClick={() => setShowSettings(true)}>{tr('Settings')}</button>
+                <button type="button" onClick={rejectAll}>{tr('Reject All')}</button>
+                <button type="button" onClick={acceptAll}>{tr('Accept All')}</button>
               </div>
-
-              <div className="flex flex-col sm:flex-row gap-2 justify-end">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowSettings(true)}
-                  className="flex items-center gap-2"
-                >
-                  <Settings className="h-4 w-4" />
-                  Settings
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={rejectAll}
-                >
-                  Reject All
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={acceptAll}
-                  className="bg-blue-600 hover:bg-blue-700"
-                >
-                  Accept All
-                </Button>
-              </div>
-            </div>
+            </>
           ) : (
             // Detailed settings
             <div className="space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="font-semibold text-lg">Cookie Settings</h3>
+                <h3 className="font-semibold text-lg">{tr("Cookie Settings")}</h3>
                 <Button
                   variant="ghost"
                   size="sm"
@@ -177,22 +139,22 @@ export function CookieBannerEN() {
                 {/* Necessary cookies */}
                 <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded">
                   <div className="flex-1">
-                    <h4 className="font-medium">Necessary Cookies</h4>
+                    <h4 className="font-medium">{tr("Necessary Cookies")}</h4>
                     <p className="text-sm text-muted-foreground">
-                      These cookies are essential for the website to function properly and cannot be disabled.
+                      {tr("These cookies are essential for the website to function properly and cannot be disabled.")}
                     </p>
                   </div>
                   <div className="text-sm font-medium text-green-600">
-                    Always Active
+                    {tr("Always Active")}
                   </div>
                 </div>
 
                 {/* Analytics cookies */}
                 <div className="flex items-center justify-between p-3 border rounded">
                   <div className="flex-1">
-                    <h4 className="font-medium">Analytics Cookies</h4>
+                    <h4 className="font-medium">{tr("Analytics Cookies")}</h4>
                     <p className="text-sm text-muted-foreground">
-                      Help us understand how visitors use our website.
+                      {tr("Help us understand how visitors use our website.")}
                     </p>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
@@ -209,9 +171,9 @@ export function CookieBannerEN() {
                 {/* Marketing cookies */}
                 <div className="flex items-center justify-between p-3 border rounded">
                   <div className="flex-1">
-                    <h4 className="font-medium">Marketing Cookies</h4>
+                    <h4 className="font-medium">{tr("Marketing Cookies")}</h4>
                     <p className="text-sm text-muted-foreground">
-                      Used to display relevant advertisements and measure campaign effectiveness.
+                      {tr("Used to display relevant advertisements and measure campaign effectiveness.")}
                     </p>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
@@ -228,9 +190,9 @@ export function CookieBannerEN() {
                 {/* Functional cookies */}
                 <div className="flex items-center justify-between p-3 border rounded">
                   <div className="flex-1">
-                    <h4 className="font-medium">Functional Cookies</h4>
+                    <h4 className="font-medium">{tr("Functional Cookies")}</h4>
                     <p className="text-sm text-muted-foreground">
-                      Enable advanced features like chat or preference storage.
+                      {tr("Enable advanced features like chat or preference storage.")}
                     </p>
                   </div>
                   <label className="relative inline-flex items-center cursor-pointer">
@@ -251,14 +213,14 @@ export function CookieBannerEN() {
                   size="sm"
                   onClick={rejectAll}
                 >
-                  Reject All
+                  {tr("Reject All")}
                 </Button>
                 <Button
                   size="sm"
                   onClick={acceptSelected}
-                  className="bg-blue-600 hover:bg-blue-700"
+                  className="bg-primary hover:bg-primary/90"
                 >
-                  Save Settings
+                  {tr("Save Settings")}
                 </Button>
               </div>
             </div>

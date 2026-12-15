@@ -1,10 +1,13 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { Moon, Sun } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTheme } from '@/contexts/theme-context'
 
 export function ThemeToggle() {
+  const { tr, uiLocale } = useSite()
+
   const { theme, setTheme, actualTheme } = useTheme()
 
   const toggleTheme = () => {
@@ -15,15 +18,15 @@ export function ThemeToggle() {
     <Button
       variant="outline"
       size="sm"
-      className="w-9 h-9 p-0"
+      className="sb-theme h-10 w-10 p-0"
       onClick={toggleTheme}
     >
-      {actualTheme === 'light' ? (
+      {actualTheme === 'dark' ? (
         <Sun className="h-4 w-4" />
       ) : (
         <Moon className="h-4 w-4" />
       )}
-      <span className="sr-only">Toggle theme</span>
+      <span className="sr-only">{uiLocale === 'cs' ? 'Změnit vzhled' : tr("Toggle theme")}</span>
     </Button>
   )
 }

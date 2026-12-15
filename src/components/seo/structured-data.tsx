@@ -1,4 +1,7 @@
+import { type Locale, languageTag, locales, prefix as localePrefix } from '@/i18n/site'
+
 interface StructuredDataProps {
+  uiLocale?: Locale
   locale?: 'en' | 'cs'
   page?: 'home' | 'translate' | 'search' | 'editor' | 'video-tools' | 'pricing' | 'about' | 'statistics'
 }
@@ -17,10 +20,10 @@ const PAGE_PATHS = {
   statistics: '/statistics',
 } as const
 
-export function StructuredData({ locale = 'en', page = 'home' }: StructuredDataProps) {
+export function StructuredData({ locale = 'en', uiLocale = locale, page = 'home' }: StructuredDataProps) {
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.subtitlebot.com').replace(/\/$/, '')
   const isCs = locale === 'cs'
-  const prefix = isCs ? '/cs' : ''
+  const prefix = localePrefix(uiLocale)
   const pagePath = `${prefix}${PAGE_PATHS[page]}`
   const pageUrl = `${baseUrl}${pagePath || '/'}`
   const organizationId = `${baseUrl}/#organization`
@@ -54,7 +57,7 @@ export function StructuredData({ locale = 'en', page = 'home' }: StructuredDataP
       url: baseUrl,
       name: 'SubtitleBot',
       publisher: { '@id': organizationId },
-      inLanguage: ['en', 'cs'],
+      inLanguage: locales.map(languageTag),
       potentialAction: {
         '@type': 'SearchAction',
         target: { '@type': 'EntryPoint', urlTemplate: `${baseUrl}/subtitles-search?q={search_term_string}` },
@@ -94,7 +97,7 @@ export function StructuredData({ locale = 'en', page = 'home' }: StructuredDataP
       name: pageNames[page][locale],
       isPartOf: { '@id': websiteId },
       about: { '@id': softwareId },
-      inLanguage: isCs ? 'cs-CZ' : 'en-US',
+      inLanguage: languageTag(uiLocale),
       dateModified: CONTENT_UPDATED,
     },
   ]

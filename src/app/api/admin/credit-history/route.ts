@@ -29,34 +29,14 @@ export async function GET(request: NextRequest) {
       return getDemoCreditHistory()
     }
 
-    // Get credit transactions from the last 30 days
-    const thirtyDaysAgo = new Date()
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
-
-    let snapshot: any
-
-    // Check if we're using Firebase Admin SDK or client SDK
-    if (db.collection && typeof db.collection === 'function') {
-      // Firebase Admin SDK
-      console.log('📡 Using Firebase Admin SDK for credit history')
-      snapshot = await db.collection('creditTransactions')
-        .orderBy('createdAt', 'desc')
-        .limit(100)
-        .get()
-    } else {
-      // Client SDK fallback
-      console.log('📡 Using Firebase Client SDK for credit history')
-      const { collection, query, orderBy, limit, getDocs } = await import('firebase/firestore')
-      const transactionsRef = collection(db, 'creditTransactions')
-      const q = query(
-        transactionsRef,
-        orderBy('createdAt', 'desc'),
-        limit(100)
-      )
-      snapshot = await getDocs(q)
-    }
+    // Firebase Admin SDK
+    console.log('📡 Using Firebase Admin SDK for credit history')
+    const snapshot = await db.collection('creditTransactions')
+      .orderBy('createdAt', 'desc')
+      .limit(100)
+      .get()
     const transactions = []
-    const docs = snapshot.docs || (snapshot.size ? Array.from(snapshot.docs) : [])
+    const docs = snapshot.docs
 
     for (const doc of docs) {
       const data = doc.data()
@@ -66,30 +46,15 @@ export async function GET(request: NextRequest) {
       console.log(`🔍 Looking up user for transaction ${doc.id}, userId: ${data.userId}`)
       if (data.userId) {
         try {
-          if (db.collection && typeof db.collection === 'function') {
-            // Admin SDK - get user document directly by ID
-            const userDoc = await db.collection('users').doc(data.userId).get()
+          // Admin SDK - get user document directly by ID
+          const userDoc = await db.collection('users').doc(data.userId).get()
 
-            if (userDoc.exists) {
-              const userData = userDoc.data()
-              userEmail = userData.email || userData.displayName || `User ${data.userId.substring(0, 8)}...`
-              console.log(`✅ Found user: ${userEmail}`)
-            } else {
-              console.log(`❌ User document not found for userId: ${data.userId}`)
-            }
+          if (userDoc.exists) {
+            const userData = userDoc.data()
+            userEmail = userData?.email || userData?.displayName || `User ${data.userId.substring(0, 8)}...`
+            console.log(`✅ Found user: ${userEmail}`)
           } else {
-            // Client SDK - get user document directly by ID
-            const { doc, getDoc } = await import('firebase/firestore')
-            const userDocRef = doc(db, 'users', data.userId)
-            const userDoc = await getDoc(userDocRef)
-
-            if (userDoc.exists()) {
-              const userData = userDoc.data()
-              userEmail = userData.email || userData.displayName || `User ${data.userId.substring(0, 8)}...`
-              console.log(`✅ Found user (client SDK): ${userEmail}`)
-            } else {
-              console.log(`❌ User document not found (client SDK) for userId: ${data.userId}`)
-            }
+            console.log(`❌ User document not found for userId: ${data.userId}`)
           }
         } catch (userError) {
           console.warn(`❌ Failed to get user email for transaction userId ${data.userId}:`, userError)
@@ -100,28 +65,15 @@ export async function GET(request: NextRequest) {
       let adminEmailFromDb = data.adminEmail || undefined
       if (data.adminId && !adminEmailFromDb) {
         try {
-          if (db.collection && typeof db.collection === 'function') {
-            // Admin SDK
-            const adminSnapshot = await db.collection('users')
-              .where('userId', '==', data.adminId)
-              .limit(1)
-              .get()
+          // Admin SDK
+          const adminSnapshot = await db.collection('users')
+            .where('userId', '==', data.adminId)
+            .limit(1)
+            .get()
 
-            if (!adminSnapshot.empty) {
-              const adminData = adminSnapshot.docs[0].data()
-              adminEmailFromDb = adminData.email || `Admin ${data.adminId.substring(0, 8)}...`
-            }
-          } else {
-            // Client SDK
-            const { collection, query, where, limit, getDocs } = await import('firebase/firestore')
-            const usersRef = collection(db, 'users')
-            const adminQuery = query(usersRef, where('userId', '==', data.adminId), limit(1))
-            const adminSnapshot = await getDocs(adminQuery)
-
-            if (!adminSnapshot.empty) {
-              const adminData = adminSnapshot.docs[0].data()
-              adminEmailFromDb = adminData.email || `Admin ${data.adminId.substring(0, 8)}...`
-            }
+          if (!adminSnapshot.empty) {
+            const adminData = adminSnapshot.docs[0].data()
+            adminEmailFromDb = adminData.email || `Admin ${data.adminId.substring(0, 8)}...`
           }
         } catch (adminError) {
           console.warn('Failed to get admin email for transaction:', data.adminId, adminError)

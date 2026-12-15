@@ -1,263 +1,101 @@
-"use client"
+'use client'
 
-import Link from "next/link"
-import Image from "next/image"
-import { useState } from "react"
-import { usePathname } from "next/navigation"
-import { Button } from "@/components/ui/button"
-import { useAuth } from "@/hooks/useAuth"
-import { isAdmin } from "@/lib/admin-auth"
-import { Badge } from "@/components/ui/badge"
-import { Shield, Menu, X } from "lucide-react"
-
-import { ThemeToggle } from "@/components/ui/theme-toggle"
-import { LanguageSwitcher } from "@/components/ui/language-switcher"
-import NotificationsBell from "@/components/notifications-bell"
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronDown, Menu, X, LogOut, Shield, Video, TextCursorInput, Library, BookOpen, MessageSquare } from 'lucide-react'
+import { useSite } from '@/i18n/client'
+import { barePath } from '@/i18n/site'
+import { useAuth } from '@/hooks/useAuth'
+import { currentRedirect } from '@/lib/safe-redirect'
+import { isAdmin } from '@/lib/admin-auth'
+import { ThemeToggle } from '@/components/ui/theme-toggle'
+import { LanguageSwitcher } from '@/components/ui/language-switcher'
+import NotificationsBell from '@/components/notifications-bell'
+import { Brand } from './brand'
 
 export function Header() {
-  const { user, signOut, loading } = useAuth()
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
-  const pathname = usePathname()
-
-  // Detect if we're on Czech pages
-  const isCzech = pathname.startsWith('/cs')
-  const langPrefix = isCzech ? '/cs' : ''
-
-  // Get navigation labels based on language
-  const navLabels = isCzech ? {
-    translate: 'Překlad',
-    findSubtitles: 'Hledat titulky',
-    videoTools: 'Video',
-    subtitleEditor: 'Editor',
-    buyCredits: 'Kredity',
-    dashboard: 'Dashboard',
-    signOut: 'Odhlásit se',
-    signIn: 'Přihlásit se',
-    getStarted: 'První soubor zdarma'
-  } : {
-    translate: 'Translate',
-    findSubtitles: 'Find Subtitles',
-    videoTools: 'Video Tools',
-    subtitleEditor: 'Subtitle Editor',
-    buyCredits: 'Buy Credits',
-    dashboard: 'Dashboard',
-    signOut: 'Sign Out',
-    signIn: 'Sign In',
-    getStarted: 'First file free'
+  const { tr, localPath, uiLocale } = useSite()
+  const { user, loading, signOut } = useAuth()
+  const path = barePath(usePathname())
+  const [panel, setPanel] = useState<'mobile' | 'tools' | null>(null)
+  const header = useRef<HTMLElement>(null)
+  const close = () => setPanel(null)
+  const cs = uiLocale === 'cs'
+  const nav = [
+    ['/subtitles-search', cs ? 'Najít titulky' : tr('Find Subtitles')],
+    ['/translate', cs ? 'Přeložit' : tr('Translate')],
+    ['/generate-subtitles', tr('Generate')],
+    ['/subtitles/movies', cs ? 'Katalog' : tr('Catalog')],
+    [user ? '/buy-credits' : '/pricing', user ? tr('Credits') : tr('Pricing')],
+  ]
+  const tools = [
+    { href: '/subtitle-editor', label: tr('Subtitle Editor'), icon: TextCursorInput },
+    { href: '/video-tools', label: tr('Video Tools'), icon: Video },
+    { href: '/tools', label: tr('Subtitle Tools'), icon: Library },
+    { href: '/guides', label: tr('Guides'), icon: BookOpen },
+    { href: '/feedback', label: tr('Feedback'), icon: MessageSquare },
+  ]
+  useEffect(close, [path])
+  useEffect(() => {
+    if (!panel) return
+    const outside = (e: Event) => { if (!header.current?.contains(e.target as Node)) close() }
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') { document.getElementById('nav-' + panel)?.focus(); close() } }
+    document.addEventListener('pointerdown', outside)
+    document.addEventListener('focusin', outside)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('pointerdown', outside)
+      document.removeEventListener('focusin', outside)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [panel])
+  const primary = nav.map(([href, label]) => {
+    const active = path === href || (href === '/subtitles/movies' && path.startsWith('/subtitles/')) || (href === '/translate' && path === '/batch')
+    return <Link key={href} aria-current={active ? 'page' : undefined} prefetch={false} href={localPath(href)} onClick={close}>{label}</Link>
+  })
+  const more = tools.map(({ href, label, icon: Icon }) => <Link key={href} href={localPath(href)} prefetch={false} onClick={close}>
+    <Icon size={17} />{label}
+  </Link>)
+  // Match the translator's sign-in links even if a visitor uses the global menu.
+  // Read the latest URL at click time because removing a file clears its selection.
+  const resumeAfterAuth = (page: '/login' | '/register') => (event: { preventDefault(): void }) => {
+    const destination = path === '/translate' || path === '/batch' || path === '/generate-subtitles'
+      ? location.pathname + location.search
+      : path === '/login' || path === '/register' ? currentRedirect('') : ''
+    if (!destination) return
+    event.preventDefault()
+    location.assign(localPath(page + '?redirect=' + encodeURIComponent(destination)))
   }
-
-
-  const toggleMobileMenu = () => {
-    setIsMobileMenuOpen(!isMobileMenuOpen)
-  }
-
-  return (
-    <header className="sticky top-0 z-50 w-full border-b border-border bg-background/95">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 max-w-7xl">
-        <div className="flex h-16 items-center justify-between">
-          {/* Logo */}
-          <div className="flex items-center">
-            <Link prefetch={false} href={langPrefix || "/"} className="flex items-center space-x-2">
-              <Image
-                src="/logo-sub.png"
-                alt="SubtitleBot"
-                width={40}
-                height={40}
-                className="h-10 w-auto"
-                priority
-              />
-              <span className="text-xl font-bold text-primary hidden sm:inline">SubtitleBot</span>
-            </Link>
-          </div>
-
-          {/* Desktop Navigation */}
-          <nav className="hidden lg:flex items-center space-x-5 text-base xl:text-lg">
-            <Link prefetch={false}
-              href={`${langPrefix}/translate`}
-              className="text-muted-foreground hover:text-foreground transition-colors font-semibold py-2"
-            >
-              {navLabels.translate}
-            </Link>
-            {/* Batch is now integrated into translate page for both languages */}
-            <Link prefetch={false}
-              href={`${langPrefix}/subtitles-search`}
-              className="text-muted-foreground hover:text-foreground transition-colors font-semibold py-2"
-            >
-              {navLabels.findSubtitles}
-            </Link>
-            <Link prefetch={false}
-              href={`${langPrefix}/video-tools`}
-              className="text-muted-foreground hover:text-foreground transition-colors font-semibold py-2"
-            >
-              {navLabels.videoTools}
-            </Link>
-            <Link prefetch={false}
-              href={`${langPrefix}/subtitle-editor`}
-              className="text-muted-foreground hover:text-foreground transition-colors font-semibold py-2"
-            >
-              {navLabels.subtitleEditor}
-            </Link>
-          </nav>
-
-          {/* Mobile Menu Button */}
-          <div className="flex items-center space-x-2 lg:hidden">
-            <LanguageSwitcher />
-            <ThemeToggle />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={toggleMobileMenu}
-              className="p-2"
-              aria-label="Toggle mobile menu"
-            >
-              {isMobileMenuOpen ? (
-                <X className="h-5 w-5" />
-              ) : (
-                <Menu className="h-5 w-5" />
-              )}
-            </Button>
-          </div>
-
-          {/* Desktop User Menu */}
-          <div className="hidden lg:flex items-center space-x-2">
-            {/* Language Switcher and Theme Toggle - always visible */}
-            <LanguageSwitcher />
-            <ThemeToggle />
-
-            {/* Notifications Bell - only for logged in users */}
-            {user && <NotificationsBell />}
-
-            {loading ? (
-              <div className="h-8 w-20 bg-muted animate-pulse rounded" />
-            ) : user ? (
-              <div className="flex items-center space-x-0.5">
-                <Button variant="ghost" size="sm" asChild className="px-2">
-                  <Link prefetch={false} href={`${langPrefix}/dashboard`}>{navLabels.dashboard}</Link>
-                </Button>
-                {user && isAdmin(user) && (
-                  <Button variant="ghost" size="sm" asChild className="text-destructive hover:text-destructive/80 px-2">
-                    <Link prefetch={false} href="/admin" className="flex items-center space-x-1">
-                      <Shield className="h-3 w-3" />
-                      <span className="hidden xl:inline">Admin</span>
-                    </Link>
-                  </Button>
-                )}
-                <Button variant="outline" size="sm" onClick={() => signOut()} className="px-3">
-                  <span className="hidden xl:inline">{navLabels.signOut}</span>
-                  <span className="xl:hidden">↗</span>
-                </Button>
-              </div>
-            ) : (
-              <div className="flex items-center space-x-2">
-                <Button variant="ghost" size="sm" asChild>
-                  <Link prefetch={false} href={`${langPrefix}/login`}>{navLabels.signIn}</Link>
-                </Button>
-                <Button size="sm" asChild>
-                  <Link prefetch={false} href={`${langPrefix}/register`}>{navLabels.getStarted}</Link>
-                </Button>
-              </div>
-            )}
-          </div>
+  const account = loading ? <span className="block h-10 w-24 rounded-lg bg-muted" /> : user ? <>
+    <Link className="sb-account" href={localPath('/dashboard')} prefetch={false} onClick={close}>{tr('Dashboard')}</Link>
+    {isAdmin(user) && <Link className="sb-square" aria-label={tr('Admin')} title={tr('Admin')} href="/admin" prefetch={false} onClick={close}><Shield size={18}/></Link>}
+    <button className="sb-square" aria-label={tr('Sign Out')} title={tr('Sign Out')} onClick={() => { close(); void signOut() }}><LogOut size={18} /></button>
+  </> : <>
+    <Link className="sb-login" prefetch={false} onClick={close} onNavigate={resumeAfterAuth('/login')} href={localPath('/login')}>{tr('Sign In')}</Link>
+    <Link className="sb-account" prefetch={false} onClick={close} onNavigate={resumeAfterAuth('/register')} href={localPath('/register')}>{tr('Sign Up')}</Link>
+  </>
+  return <header ref={header} className="sb-header">
+    <div className="sb-width sb-headline">
+      <Brand href={localPath('/')} />
+      <nav className="sb-navigation">
+        {primary}
+        <div className="relative">
+          <button id="nav-tools" aria-expanded={panel === 'tools'} onClick={() => setPanel(panel === 'tools' ? null : 'tools')}>{tr('Tools')} <ChevronDown size={15}/></button>
+          {panel === 'tools' && <div className="sb-tools">{more}</div>}
         </div>
-
-        {/* Mobile Menu */}
-        {isMobileMenuOpen && (
-          <div className="lg:hidden border-t border-border bg-background/95">
-            <div className="px-4 py-4 space-y-4">
-              {/* Navigation Links */}
-              <nav className="space-y-3">
-                <Link prefetch={false}
-                  href={`${langPrefix}/translate`}
-                  className="block text-muted-foreground hover:text-foreground transition-colors font-medium py-2"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                >
-                  {navLabels.translate}
-                </Link>
-                {/* Batch is now integrated into translate page for both languages */}
-                <Link prefetch={false}
-                  href={`${langPrefix}/subtitles-search`}
-                  className="block text-muted-foreground hover:text-foreground transition-colors font-medium py-2"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                >
-                  {navLabels.findSubtitles}
-                </Link>
-                <Link prefetch={false}
-                  href={`${langPrefix}/video-tools`}
-                  className="block text-muted-foreground hover:text-foreground transition-colors font-medium py-2"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                >
-                  {navLabels.videoTools}
-                </Link>
-                <Link prefetch={false}
-                  href={`${langPrefix}/subtitle-editor`}
-                  className="block text-muted-foreground hover:text-foreground transition-colors font-medium py-2"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                >
-                  {navLabels.subtitleEditor}
-                </Link>
-                {user && isAdmin(user) && (
-                  <Link prefetch={false}
-                    href="/admin"
-                    className="block text-destructive hover:text-destructive/80 transition-colors font-medium py-2 flex items-center space-x-2"
-                    onClick={() => setIsMobileMenuOpen(false)}
-                  >
-                    <Shield className="h-4 w-4" />
-                    <span>Admin</span>
-                  </Link>
-                )}
-                <Link prefetch={false}
-                  href={`${langPrefix}/buy-credits`}
-                  className="block text-muted-foreground hover:text-foreground transition-colors font-medium py-2"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                >
-                  {navLabels.buyCredits}
-                </Link>
-              </nav>
-
-              {/* User Actions */}
-              <div className="pt-4 border-t border-border space-y-3">
-                {loading ? (
-                  <div className="h-8 bg-muted animate-pulse rounded" />
-                ) : user ? (
-                  <div className="space-y-3">
-                    <div className="flex flex-col space-y-2">
-                      <Button variant="ghost" size="sm" asChild className="justify-start">
-                        <Link prefetch={false} href={`${langPrefix}/dashboard`} onClick={() => setIsMobileMenuOpen(false)}>
-                          {navLabels.dashboard}
-                        </Link>
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          signOut()
-                          setIsMobileMenuOpen(false)
-                        }}
-                        className="justify-start"
-                      >
-                        {navLabels.signOut}
-                      </Button>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-col space-y-2">
-                    <Button variant="ghost" size="sm" asChild className="justify-start">
-                      <Link prefetch={false} href={`${langPrefix}/login`} onClick={() => setIsMobileMenuOpen(false)}>
-                        {navLabels.signIn}
-                      </Link>
-                    </Button>
-                    <Button size="sm" asChild className="justify-start">
-                      <Link prefetch={false} href={`${langPrefix}/register`} onClick={() => setIsMobileMenuOpen(false)}>
-                        {navLabels.getStarted}
-                      </Link>
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
+      </nav>
+      <div className="sb-actions">
+        <LanguageSwitcher />
+        <ThemeToggle />
+        {user && <NotificationsBell />}
+        <div className="sb-auth">{account}</div>
+        <button id="nav-mobile" className="sb-square" aria-expanded={panel === 'mobile'} aria-label={tr('Toggle mobile menu')}
+          onClick={() => setPanel(panel === 'mobile' ? null : 'mobile')}>{panel === 'mobile' ? <X size={21}/> : <Menu size={21}/>}</button>
       </div>
-    </header>
-  )
+    </div>
+    {panel === 'mobile' && <nav className="sb-mobile-nav">
+      <div className="sb-width">{primary}{more}<div className="sb-mobile-user">{account}</div></div>
+    </nav>}
+  </header>
 }

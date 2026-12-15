@@ -65,13 +65,10 @@ export function hasNonASCII(filename: string): boolean {
  */
 export function getSafeDownloadFilename(filename: string): string {
   // First sanitize for filesystem safety
-  let safe = sanitizeFilename(filename)
+  const safe = sanitizeFilename(filename)
   
-  // If empty after sanitization, use default
-  if (!safe) {
-    safe = 'download.srt'
-  }
-  
+  // A run of placeholders alone is not a usable filename.
+  if (!safe || /^_+$/.test(safe)) return 'download.srt'
   return safe
 }
 

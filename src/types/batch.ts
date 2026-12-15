@@ -11,7 +11,7 @@ export interface BatchJob {
   // Configuration
   sourceLanguage?: string
   targetLanguage: string
-  aiService: 'google' | 'openai'
+  aiService: 'premium'
   
   // Files
   files: BatchFile[]
@@ -50,7 +50,7 @@ export interface BatchJobRequest {
   files: File[]
   sourceLanguage?: string
   targetLanguage: string
-  aiService: 'google' | 'openai'
+  aiService: 'premium'
 }
 
 export interface BatchJobResponse {

@@ -1,5 +1,5 @@
 'use client'
-
+import { useSite } from '@/i18n/client'
 
 import { authFetch } from '@/lib/auth-fetch'
 import { useState, useEffect, useRef, useCallback } from 'react'
@@ -47,6 +47,8 @@ import { EditorModeSelector } from '@/components/subtitle-editor/editor-mode-sel
 import { DualSubtitleEditor } from '@/components/subtitle-editor/dual-subtitle-editor'
 
 export default function SubtitleEditorPage() {
+  const { tr } = useSite()
+
   const { user } = useAuth()
   const [editorMode, setEditorMode] = useState<'select' | 'single' | 'dual'>('select')
   const [entries, setEntries] = useState<SubtitleEntry[]>([])
@@ -63,15 +65,15 @@ export default function SubtitleEditorPage() {
   const processFile = async (file: File) => {
     // Validation
     if (!file.name.toLowerCase().endsWith('.srt')) {
-      toast.error('Invalid file type. Please select an SRT file.', {
-        description: 'Only .srt subtitle files are supported'
+      toast.error(tr("Invalid file type. Please select an SRT file."), {
+        description: tr("Only .srt subtitle files are supported")
       })
       return
     }
 
     if (file.size > 50 * 1024 * 1024) { // 50MB limit
-      toast.error('File too large. Maximum size is 50MB.', {
-        description: 'Please use a smaller subtitle file'
+      toast.error(tr("File too large. Maximum size is 50MB."), {
+        description: tr("Please use a smaller subtitle file")
       })
       return
     }
@@ -83,7 +85,7 @@ export default function SubtitleEditorPage() {
       const autoSavedContent = localStorage.getItem(`subtitle-editor-autosave-${file.name}`)
       if (autoSavedContent && hasUnsavedChanges) {
         toast.info('Found auto-saved version', {
-          description: 'Loading your previous work...',
+          description: tr("Loading your previous work..."),
           duration: 2000
         })
       }
@@ -92,8 +94,8 @@ export default function SubtitleEditorPage() {
 
       // Validate file content
       if (!content.trim()) {
-        toast.error('Empty file detected', {
-          description: 'The selected file appears to be empty'
+        toast.error(tr("Empty file detected"), {
+          description: tr("The selected file appears to be empty")
         })
         return
       }
@@ -101,8 +103,8 @@ export default function SubtitleEditorPage() {
       const parsedEntries = SubtitleProcessor.parseSRT(content)
 
       if (parsedEntries.length === 0) {
-        toast.error('No subtitles found', {
-          description: 'The file doesn\'t contain valid subtitle entries'
+        toast.error(tr("No subtitles found"), {
+          description: tr("The file doesn't contain valid subtitle entries")
         })
         return
       }
@@ -112,15 +114,15 @@ export default function SubtitleEditorPage() {
       setFileName(file.name)
       setHasUnsavedChanges(false)
 
-      toast.success(`Successfully loaded ${parsedEntries.length} subtitle entries`, {
-        description: `From ${file.name}`,
+      toast.success(tr("Successfully loaded %1 subtitle entries", parsedEntries.length), {
+        description: tr("From %1", file.name),
         duration: 3000
       })
 
     } catch (error) {
       console.error('Failed to parse SRT file:', error)
-      toast.error('Failed to parse subtitle file', {
-        description: 'Please check if the file format is correct and try again'
+      toast.error(tr("Failed to parse subtitle file"), {
+        description: tr("Please check if the file format is correct and try again")
       })
     } finally {
       setIsLoading(false)
@@ -139,9 +141,9 @@ export default function SubtitleEditorPage() {
     try {
       console.log('🔍 Loading selected translation:', job.id)
 
-      const user = auth.currentUser
+      const user = auth?.currentUser
       if (!user) {
-        toast.error('Please log in to load translation results')
+        toast.error(tr("Please log in to load translation results"))
         return
       }
 
@@ -168,7 +170,7 @@ export default function SubtitleEditorPage() {
       }
 
       if (!translatedContent) {
-        toast.error('No translated content available')
+        toast.error(tr("No translated content available"))
         return
       }
 
@@ -186,15 +188,15 @@ export default function SubtitleEditorPage() {
         setFileName(fileName)
         setEditorMode('single')
 
-        toast.success(`Loaded ${entries.length} subtitles from "${job.translatedFileName || job.originalFileName}"`)
+        toast.success(tr("Loaded %1 subtitles from \"%2\"", entries.length, job.translatedFileName || job.originalFileName))
       } catch (srtError) {
         console.error('❌ Failed to parse SRT content:', srtError)
-        toast.error('Invalid SRT format in translation results')
+        toast.error(tr("Invalid SRT format in translation results"))
       }
 
     } catch (error) {
       console.error('❌ Failed to load selected translation:', error)
-      toast.error('Failed to load translation results')
+      toast.error(tr("Failed to load translation results"))
     }
   }
 
@@ -256,8 +258,8 @@ export default function SubtitleEditorPage() {
                 setFileName(key.replace('subtitle-editor-autosave-', '') || 'recovered_subtitles.srt')
                 setEditorMode('single')
 
-                toast.success(`Recovered ${parsedEntries.length} subtitles from local storage`, {
-                  description: 'Found previously saved subtitle data.'
+                toast.success(tr("Recovered %1 subtitles from local storage", parsedEntries.length), {
+                  description: tr("Found previously saved subtitle data.")
                 })
                 foundInLocalStorage = true
                 break
@@ -269,8 +271,8 @@ export default function SubtitleEditorPage() {
         }
 
         if (!foundInLocalStorage) {
-          toast.error('No translation found', {
-            description: 'Please translate subtitles first, then load them here for editing. Or try the "Recent Translations" feature in the dashboard.'
+          toast.error(tr("No translation found"), {
+            description: tr("Please translate subtitles first, then load them here for editing. Or try the \"Recent Translations\" feature in the dashboard.")
           })
         }
         return
@@ -280,8 +282,8 @@ export default function SubtitleEditorPage() {
       const parsedEntries = SubtitleProcessor.parseSRT(translatedContent)
 
       if (parsedEntries.length === 0) {
-        toast.error('Invalid translation data', {
-          description: 'The translation data appears to be corrupted or empty.'
+        toast.error(tr("Invalid translation data"), {
+          description: tr("The translation data appears to be corrupted or empty.")
         })
         return
       }
@@ -292,14 +294,14 @@ export default function SubtitleEditorPage() {
       setFileName(translatedFileName)
       setEditorMode('single')
 
-      toast.success(`Loaded ${parsedEntries.length} translated subtitles`, {
-        description: 'You can now edit the translated subtitles.'
+      toast.success(tr("Loaded %1 translated subtitles", parsedEntries.length), {
+        description: tr("You can now edit the translated subtitles.")
       })
 
     } catch (error) {
       console.error('Failed to load translation:', error)
-      toast.error('Failed to load translation', {
-        description: 'There was an error loading the translated subtitles.'
+      toast.error(tr("Failed to load translation"), {
+        description: tr("There was an error loading the translated subtitles.")
       })
     }
   }
@@ -325,7 +327,7 @@ export default function SubtitleEditorPage() {
     if (srtFile) {
       await processFile(srtFile)
     } else {
-      toast.error('Please drop a valid SRT file')
+      toast.error(tr("Please drop a valid SRT file"))
     }
   }, [])
 
@@ -345,7 +347,7 @@ export default function SubtitleEditorPage() {
         try {
           const srtContent = SubtitleProcessor.generateSRT(newEntries)
           localStorage.setItem(`subtitle-editor-autosave-${fileName}`, srtContent)
-          toast.success('Auto-saved', { duration: 1000 })
+          toast.success(tr("Auto-saved"), { duration: 1000 })
         } catch (error) {
           console.error('Auto-save failed:', error)
         }
@@ -374,7 +376,7 @@ export default function SubtitleEditorPage() {
       // Ctrl+R - Reset to original (alternative to avoid conflict with undo)
       if (e.ctrlKey && e.key === 'r' && hasUnsavedChanges && editorMode !== 'select') {
         e.preventDefault()
-        if (confirm('Are you sure you want to reset subtitles to original? All changes will be lost.')) {
+        if (confirm(tr("Are you sure you want to reset subtitles to original? All changes will be lost."))) {
           handleReset()
         }
       }
@@ -396,7 +398,7 @@ export default function SubtitleEditorPage() {
   // Download edited subtitles
   const handleDownload = () => {
     if (entries.length === 0) {
-      toast.error('No subtitles to download')
+      toast.error(tr("No subtitles to download"))
       return
     }
 
@@ -414,23 +416,23 @@ export default function SubtitleEditorPage() {
       URL.revokeObjectURL(url)
       
       setHasUnsavedChanges(false)
-      toast.success('Subtitles downloaded successfully!')
+      toast.success(tr("Subtitles downloaded successfully!"))
     } catch (error) {
       console.error('Failed to download subtitles:', error)
-      toast.error('Failed to download subtitles')
+      toast.error(tr("Failed to download subtitles"))
     }
   }
 
   // Reset to original
   const handleReset = () => {
     if (originalEntries.length === 0) {
-      toast.error('No original subtitles to reset to')
+      toast.error(tr("No original subtitles to reset to"))
       return
     }
 
     setEntries([...originalEntries])
     setHasUnsavedChanges(false)
-    toast.success('Subtitles reset to original')
+    toast.success(tr("Subtitles reset to original"))
   }
 
   return (
@@ -443,15 +445,15 @@ export default function SubtitleEditorPage() {
             <div className="text-center mb-8">
               <div className="inline-flex items-center gap-3 bg-gradient-to-r from-blue-500/10 to-purple-500/10 px-6 py-3 rounded-full mb-6">
                 <Edit3 className="h-6 w-6 text-blue-600 dark:text-blue-400" />
-                <span className="font-semibold text-blue-600 dark:text-blue-400">Professional Editor</span>
+                <span className="font-semibold text-blue-600 dark:text-blue-400">{tr("Professional Editor")}</span>
               </div>
 
               <h1 className="text-4xl md:text-6xl font-bold mb-4 bg-gradient-to-r from-blue-600 via-purple-600 to-blue-800 bg-clip-text text-transparent">
-                Subtitle Editor
+                {tr("Subtitle Editor")}
               </h1>
 
               <p className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto">
-                Edit, sync, and perfect your subtitles with professional-grade tools
+                {tr("Edit, sync, and perfect your subtitles with professional-grade tools")}
               </p>
             </div>
 
@@ -467,12 +469,12 @@ export default function SubtitleEditorPage() {
                     <Separator orientation="vertical" className="h-6" />
                     <div className="flex items-center space-x-2">
                       <Badge variant="outline" className="bg-blue-50 dark:bg-blue-950">
-                        {entries.length} entries
+                        {entries.length} {tr("entries")}
                       </Badge>
                       {hasUnsavedChanges && (
                         <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200">
                           <Edit3 className="h-3 w-3 mr-1" />
-                          Modified
+                          {tr("Modified")}
                         </Badge>
                       )}
                     </div>
@@ -487,7 +489,7 @@ export default function SubtitleEditorPage() {
                       className="text-muted-foreground hover:text-foreground"
                     >
                       <ArrowLeft className="h-4 w-4 mr-2" />
-                      Change Mode
+                      {tr("Change Mode")}
                     </Button>
                     <Button
                       variant="ghost"
@@ -496,7 +498,7 @@ export default function SubtitleEditorPage() {
                       className="text-muted-foreground hover:text-foreground"
                     >
                       <Upload className="h-4 w-4 mr-2" />
-                      New File
+                      {tr("New File")}
                     </Button>
                     <Button
                       variant="ghost"
@@ -506,16 +508,16 @@ export default function SubtitleEditorPage() {
                       className="text-muted-foreground hover:text-foreground"
                     >
                       <RotateCcw className="h-4 w-4 mr-2" />
-                      Reset
+                      {tr("Reset")}
                     </Button>
                     <Button
                       onClick={handleDownload}
                       size="sm"
                       className="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 shadow-lg"
-                      title="Download edited file (Ctrl+S)"
+                      title={tr("Download edited file (Ctrl+S)")}
                     >
                       <Download className="h-4 w-4 mr-2" />
-                      Download
+                      {tr("Download")}
                     </Button>
                   </div>
                 </div>
@@ -555,13 +557,13 @@ export default function SubtitleEditorPage() {
                 </div>
 
                 <h3 className="text-3xl font-bold mb-4 bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
-                  {isDragOver ? 'Drop Your File Here!' : 'Start Editing'}
+                  {isDragOver ? tr("Drop Your File Here!") : tr("Start Editing")}
                 </h3>
 
                 <p className="text-lg text-muted-foreground mb-8 max-w-md mx-auto">
                   {isDragOver
-                    ? 'Release to upload your SRT file'
-                    : 'Drag & drop your SRT file here, or click to browse'
+                    ? tr("Release to upload your SRT file")
+                    : tr("Drag & drop your SRT file here, or click to browse")
                   }
                 </p>
 
@@ -575,12 +577,12 @@ export default function SubtitleEditorPage() {
                     {isLoading ? (
                       <>
                         <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-white mr-3"></div>
-                        <span>Processing...</span>
+                        <span>{tr("Processing...")}</span>
                       </>
                     ) : (
                       <>
                         <Upload className="h-6 w-6 mr-3" />
-                        <span>Choose SRT File</span>
+                        <span>{tr("Choose SRT File")}</span>
                       </>
                     )}
                   </Button>
@@ -595,7 +597,7 @@ export default function SubtitleEditorPage() {
                         className="text-lg px-10 py-6 h-auto border-2 border-green-500 text-green-600 hover:bg-green-50 dark:text-green-400 dark:border-green-400 dark:hover:bg-green-950/20 shadow-xl hover:shadow-2xl transition-all duration-300 transform hover:scale-105"
                       >
                         <RefreshCw className="h-6 w-6 mr-3" />
-                        <span>Load From Translation</span>
+                        <span>{tr("Load From Translation")}</span>
                       </Button>
                     }
                   />
@@ -604,15 +606,15 @@ export default function SubtitleEditorPage() {
                 <div className="mt-8 flex items-center justify-center space-x-6 text-sm text-muted-foreground">
                   <div className="flex items-center space-x-2">
                     <CheckCircle className="h-4 w-4 text-green-500" />
-                    <span>SRT Format</span>
+                    <span>{tr("SRT Format")}</span>
                   </div>
                   <div className="flex items-center space-x-2">
                     <CheckCircle className="h-4 w-4 text-green-500" />
-                    <span>Max 50MB</span>
+                    <span>{tr("Max 50MB")}</span>
                   </div>
                   <div className="flex items-center space-x-2">
                     <CheckCircle className="h-4 w-4 text-green-500" />
-                    <span>Instant Processing</span>
+                    <span>{tr("Instant Processing")}</span>
                   </div>
                 </div>
               </div>
@@ -643,56 +645,56 @@ export default function SubtitleEditorPage() {
                   <div className="w-16 h-16 bg-gradient-to-br from-slate-600 to-gray-600 rounded-2xl flex items-center justify-center mx-auto mb-6">
                     <Info className="h-8 w-8 text-white" />
                   </div>
-                  <h3 className="text-xl font-semibold mb-4">Quick Start Guide</h3>
+                  <h3 className="text-xl font-semibold mb-4">{tr("Quick Start Guide")}</h3>
                   <div className="grid md:grid-cols-3 gap-6 text-left max-w-3xl mx-auto">
                     <div className="flex items-start space-x-3">
                       <div className="w-8 h-8 bg-blue-500 text-white rounded-full flex items-center justify-center flex-shrink-0 text-sm font-bold">1</div>
                       <div>
-                        <p className="font-medium">Upload File</p>
-                        <p className="text-sm text-muted-foreground">Drag & drop or click to upload your SRT file</p>
+                        <p className="font-medium">{tr("Upload File")}</p>
+                        <p className="text-sm text-muted-foreground">{tr("Drag & drop or click to upload your SRT file")}</p>
                       </div>
                     </div>
                     <div className="flex items-start space-x-3">
                       <div className="w-8 h-8 bg-purple-500 text-white rounded-full flex items-center justify-center flex-shrink-0 text-sm font-bold">2</div>
                       <div>
-                        <p className="font-medium">Edit & Navigate</p>
-                        <p className="text-sm text-muted-foreground">Edit subtitles and use floating window for better workflow</p>
+                        <p className="font-medium">{tr("Edit & Navigate")}</p>
+                        <p className="text-sm text-muted-foreground">{tr("Edit subtitles and use floating window for better workflow")}</p>
                       </div>
                     </div>
                     <div className="flex items-start space-x-3">
                       <div className="w-8 h-8 bg-green-500 text-white rounded-full flex items-center justify-center flex-shrink-0 text-sm font-bold">3</div>
                       <div>
-                        <p className="font-medium">Download</p>
-                        <p className="text-sm text-muted-foreground">Save your edited subtitles as SRT file</p>
+                        <p className="font-medium">{tr("Download")}</p>
+                        <p className="text-sm text-muted-foreground">{tr("Save your edited subtitles as SRT file")}</p>
                       </div>
                     </div>
                   </div>
 
                   {/* Keyboard Shortcuts */}
                   <div className="mt-8 pt-6 border-t border-muted">
-                    <h4 className="text-sm font-semibold mb-4 text-center">⌨️ Keyboard Shortcuts</h4>
+                    <h4 className="text-sm font-semibold mb-4 text-center">{tr("⌨️ Keyboard Shortcuts")}</h4>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                       <div className="flex items-center justify-between">
-                        <span>Open file</span>
-                        <Badge variant="outline" className="font-mono">Ctrl+O</Badge>
+                        <span>{tr("Open file")}</span>
+                        <Badge variant="outline" className="font-mono">{tr("Ctrl+O")}</Badge>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Download</span>
-                        <Badge variant="outline" className="font-mono">Ctrl+S</Badge>
+                        <span>{tr("Download")}</span>
+                        <Badge variant="outline" className="font-mono">{tr("Ctrl+S")}</Badge>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Reset to original</span>
-                        <Badge variant="outline" className="font-mono">Ctrl+R</Badge>
+                        <span>{tr("Reset to original")}</span>
+                        <Badge variant="outline" className="font-mono">{tr("Ctrl+R")}</Badge>
                       </div>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs mt-4">
                       <div className="flex items-center justify-between">
-                        <span>Undo</span>
-                        <Badge variant="outline" className="font-mono">Ctrl+Z</Badge>
+                        <span>{tr("Undo")}</span>
+                        <Badge variant="outline" className="font-mono">{tr("Ctrl+Z")}</Badge>
                       </div>
                       <div className="flex items-center justify-between">
-                        <span>Redo</span>
-                        <Badge variant="outline" className="font-mono">Ctrl+Y</Badge>
+                        <span>{tr("Redo")}</span>
+                        <Badge variant="outline" className="font-mono">{tr("Ctrl+Y")}</Badge>
                       </div>
                     </div>
                   </div>

@@ -1,4 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { openSeries } from '@/lib/series-store'
+import { measureTranslation } from '@/lib/ai-usage-server'
+import { targetVariantFor, translatedName } from '@/lib/translation-variants'
+import { reviewTranslation } from '@/lib/translation-review'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { SubtitleProcessor } from '@/lib/subtitle-processor'
 import { PremiumTranslationService } from '@/lib/premium-translation-service'
 import { isLlmConfigured } from '@/lib/llm'
@@ -14,6 +18,7 @@ import type { TranslationModel } from '@/lib/credit-policy'
 // GET method for debugging
 export async function GET() {
   return NextResponse.json({
+    available: isLlmConfigured(),
     message: 'Translate-stream endpoint is working',
     methods: ['GET', 'POST'],
     timestamp: new Date().toISOString(),
@@ -32,10 +37,21 @@ export async function POST(request: NextRequest) {
     }
 
     const formData = await request.formData()
+    const limit = formData.get('maxCredits')
+    if (limit !== null && (typeof limit !== 'string' || !/^\d{1,5}(\.5)?$/.test(limit))) {
+      return NextResponse.json({error:'Invalid translation limit.'},{status:400})
+    }
     const file = formData.get('file') as File | null
     const targetLanguage = (formData.get('targetLanguage') as string) || 'cs'
     const sourceLanguage = (formData.get('sourceLanguage') as string) || 'auto'
+    const requestedVariant = formData.get('targetVariant')
+    const targetVariant = targetVariantFor(targetLanguage, requestedVariant)
+    if (requestedVariant && !targetVariant) {
+      return NextResponse.json({ error: 'Invalid language variant.' }, { status: 400 })
+    }
     const userId = authUser.uid
+    const title = formData.get('publicTitle')
+    const publicTitle = typeof title === 'string' ? title.trim().slice(0, 120) : ''
     const translationModel: TranslationModel = formData.get('translationModel') === 'premium' ? 'premium' : 'standard'
 
     if (!file) {
@@ -54,6 +70,11 @@ export async function POST(request: NextRequest) {
       return encoder.encode(`data: ${JSON.stringify(obj)}\n\n`)
     }
 
+    const operation = measureTranslation(translationModel)
+    // The response can end before the provider does, e.g. if a phone sleeps.
+    let finish!: () => void
+    const saved = new Promise<void>(resolve => { finish = resolve })
+    after(() => saved)
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         let progressTimeoutId: NodeJS.Timeout | null = null
@@ -71,7 +92,6 @@ export async function POST(request: NextRequest) {
 
           if (!userId) {
             controller.enqueue(sse({ type: 'error', message: 'User not identified' }))
-            controller.close()
             return
           }
 
@@ -80,7 +100,6 @@ export async function POST(request: NextRequest) {
           parsedSubtitleCount = entries.length
           if (!entries.length) {
             controller.enqueue(sse({ type: 'error', message: 'No valid subtitles found in file' }))
-            controller.close()
             return
           }
 
@@ -89,45 +108,48 @@ export async function POST(request: NextRequest) {
           try {
             paymentReservation = await reserveTranslationPayment({
               userId,
+              attempt: formData.get('attempt'),
               subtitleCount: entries.length,
               model: translationModel,
+              maxCredits: limit === null ? undefined : Number(limit),
+              videoTranscript: formData.get('firstVideo')==='1' ? fileText : undefined,
               description: `${translationModel} translation: ${entries.length} subtitles`,
             })
-            controller.enqueue(sse({
-              type: 'progress',
-              stage: 'payment',
-              progress: 5,
-              details: paymentReservation.kind === 'free'
-                ? 'Your first subtitle file is free.'
-                : `${paymentReservation.creditsCharged} credits reserved`,
-            }))
+            try {
+              controller.enqueue(sse({
+                type: 'progress',
+                stage: 'payment',
+                progress: 5,
+                details: paymentReservation.kind === 'free'
+                  ? 'Your first subtitle file is free.'
+                  : `${paymentReservation.creditsCharged} credits reserved`,
+              }))
+            } catch { controllerClosed = true }
           } catch (err) {
             const message = err instanceof Error ? err.message : ''
             const [code, required = '0', available = '0'] = message.split(':')
             const userMessage = code === 'INSUFFICIENT_CREDITS'
                 ? `Insufficient credits. Required: ${Number(required).toFixed(1)}, available: ${Number(available).toFixed(1)}.`
                 : 'Failed to reserve translation payment. Please try again.'
-            controller.enqueue(sse({ type: 'error', message: userMessage, code }))
-            controller.close()
+            try { controller.enqueue(sse({ type: 'error', message: userMessage, code })) } catch {}
+            // The finally block closes the stream once.
             return
           }
 
-          // Always use PremiumTranslationService but with different models
-          const premium = new PremiumTranslationService(translationModel as 'standard' | 'premium')
+          // Both modes share the parser, retry logic and cue alignment.
+          operation.kind = paymentReservation.kind
+          const premium = new PremiumTranslationService(translationModel, operation.meter)
 
-          let lastProgressTime = Date.now()
-
-          const progressCallback = async (stage: string, progress: number, details?: string) => {
+          const progressCallback = (stage: string, progress: number, details?: string) => {
+            // The final result is not ready until storage and billing finish.
+            if (stage === 'completed') return
             // Check if controller is still open
             if (controllerClosed) {
               console.warn('⚠️ Skipping progress update - controller already closed')
               return
             }
 
-            // More detailed logging for production debugging
             const timestamp = new Date().toISOString()
-            console.log(`📊 [${timestamp}] Progress: ${stage} - ${Math.round(progress)}% - ${details || 'No details'}`)
-
             // Reset progress timeout
             if (progressTimeoutId) {
               clearTimeout(progressTimeoutId)
@@ -161,58 +183,36 @@ export async function POST(request: NextRequest) {
               }
             }, timeoutDuration)
 
-            lastProgressTime = Date.now()
-
             try {
               controller.enqueue(sse({ type: 'progress', stage, progress, details }))
-              // Add small delay to ensure progress updates are visible
-              await new Promise(resolve => setTimeout(resolve, 100))
             } catch (error) {
               console.warn(`⚠️ [${timestamp}] Failed to send progress update - controller may be closed:`, error instanceof Error ? error.message : error)
               controllerClosed = true
             }
           }
 
-          // Safe wrapper for progress callback that handles errors gracefully
-          const safeProgressCallback = (stage: string, progress: number, details?: string) => {
-            try {
-              progressCallback(stage, progress, details)
-            } catch (error) {
-              console.warn(`⚠️ Failed to send progress update for ${stage}:`, error)
-            }
-          }
-
+          const series = await openSeries(userId, publicTitle || file.name, targetVariant || targetLanguage,
+            formData.get('seriesId'), formData.get('seriesContext') !== 'off', entries)
           const translated = await premium.translateSubtitles(
             entries,
-            targetLanguage,
+            targetVariant || targetLanguage,
             sourceLanguage || 'en',
-            file.name,
-            progressCallback
+            publicTitle || file.name,
+            progressCallback, series
           )
 
+          operation.completed = true
           // Clear progress timeout on successful completion
           if (progressTimeoutId) {
             clearTimeout(progressTimeoutId)
           }
 
-          const translatedContent = SubtitleProcessor.generateSRT(translated, targetLanguage)
-          const translatedFileName = file.name.replace(/\.[^.]+$/, `_${targetLanguage}.srt`)
+          const review = reviewTranslation(entries, translated)
+          const translatedContent = SubtitleProcessor.generateSRT(translated, targetVariant || targetLanguage)
+          const translatedFileName = translatedName(file.name, targetLanguage, targetVariant)
 
-          // Check if controller is still open before sending result
-          if (controllerClosed) {
-            console.warn('⚠️ Translation completed but controller already closed')
-            return
-          }
-
+          // A lost stream never skips persistence or payment finalization.
           console.log('🎉 Translation completed successfully')
-
-          // Send finalizing progress first
-          try {
-            safeProgressCallback('finalizing', 95, 'Preparing final result...')
-            await new Promise(resolve => setTimeout(resolve, 500)) // Ensure finalizing is visible
-          } catch (progressError) {
-            console.warn('⚠️ Failed to send finalizing progress:', progressError)
-          }
 
           // CRITICAL: Save to database FIRST (before trying to send result to client)
           console.log('📝 PRODUCTION: Saving translation job and updating usage BEFORE sending result...')
@@ -227,10 +227,15 @@ export async function POST(request: NextRequest) {
               userId,
               type: 'single',
               status: 'completed',
+              ...(publicTitle ? { publicTitle } : {}),
+              translationModel,
+              paymentKind: paymentReservation.kind,
+              creditsCharged: paymentReservation.creditsCharged,
               originalFileName: file.name,
               originalFileSize: file.size,
               sourceLanguage: sourceLanguage || undefined,
               targetLanguage,
+              ...(targetVariant ? { targetVariant } : {}),
               aiService: 'google',
               translatedFileName,
               translatedContent, // Store content directly in job
@@ -238,7 +243,7 @@ export async function POST(request: NextRequest) {
               characterCount: translatedContent.length,
               processingTimeMs: Date.now() - startTime,
               completedAt: new Date() as any
-            })
+            }, paymentReservation.jobId)
             console.log(`📝 PRODUCTION: Successfully created completed translation job: ${jobId} for user ${userId}`)
 
             // Update user usage statistics and last active
@@ -248,10 +253,6 @@ export async function POST(request: NextRequest) {
               lastActive: new Date()
             })
             console.log(`📊 PRODUCTION: Updated user usage statistics and last active`)
-
-            if (paymentReservation?.kind === 'free' && paymentReservation.claimId) {
-              await completeFreeTranslation(userId, paymentReservation.claimId)
-            }
 
             console.log('✅ PRODUCTION: All critical database operations completed successfully')
           } catch (dbError) {
@@ -266,11 +267,13 @@ export async function POST(request: NextRequest) {
             await completeFreeTranslation(userId, paymentReservation.claimId)
           }
 
+          const seriesContext = await series?.save(premium.contribution)
+
           // Now try to send result to client
           let resultSent = false
 
           // Try multiple times to send result (in case of temporary controller issues)
-          for (let attempt = 1; attempt <= 3; attempt++) {
+          for (let attempt = 1; !controllerClosed && attempt <= 3; attempt++) {
             try {
               console.log(`📤 Sending result to client (attempt ${attempt}/3)...`)
 
@@ -279,6 +282,7 @@ export async function POST(request: NextRequest) {
                 status: 'completed',
                 translatedContent,
                 translatedFileName,
+                targetLanguage, targetVariant, review, seriesContext, contextFallback: premium.contextFallback,
                 subtitleCount: translated.length,
                 characterCount: translatedContent.length,
                 jobId: jobId || 'pending',
@@ -289,8 +293,6 @@ export async function POST(request: NextRequest) {
               console.log('✅ Result sent to client successfully')
               resultSent = true
 
-              // Send completion progress
-              safeProgressCallback('completed', 100, 'Translation completed successfully!')
               break
 
             } catch (error) {
@@ -350,22 +352,20 @@ export async function POST(request: NextRequest) {
           }
 
           // Release the free attempt or refund the exact amount reserved.
-          setImmediate(async () => {
-            try {
-              if (paymentReservation?.kind === 'free' && paymentReservation.claimId) {
-                await releaseFreeTranslation(userId, paymentReservation.claimId)
-              } else if (paymentReservation?.creditsCharged) {
-                const { UserService } = await import('@/lib/database-admin')
-                await UserService.adjustCredits(
-                  userId,
-                  paymentReservation.creditsCharged,
-                  `Full refund for failed translation: ${file.name}`
-                )
-              }
-            } catch (refundError) {
-              console.error('❌ Failed to release/refund translation payment:', refundError)
+          try {
+            if (paymentReservation?.kind === 'free' && paymentReservation.claimId) {
+              await releaseFreeTranslation(userId, paymentReservation.claimId)
+            } else if (paymentReservation?.creditsCharged) {
+              const { UserService } = await import('@/lib/database-admin')
+              await UserService.adjustCredits(
+                userId,
+                paymentReservation.creditsCharged,
+                `Full refund for failed translation: ${file.name}`
+              )
             }
-          })
+          } catch (refundError) {
+            console.error('❌ Failed to release/refund translation payment:', refundError)
+          }
 
           try {
             const { TranslationJobService } = await import('@/lib/database-admin')
@@ -377,12 +377,13 @@ export async function POST(request: NextRequest) {
               originalFileSize: file.size,
               sourceLanguage: sourceLanguage || undefined,
               targetLanguage,
+              ...(targetVariant ? { targetVariant } : {}),
               aiService: 'google',
               subtitleCount: parsedSubtitleCount,
               processingTimeMs: Date.now() - requestStartedAt,
               errorMessage: err?.message || 'Translation failed',
               completedAt: new Date() as any,
-            })
+            }, paymentReservation?.jobId)
           } catch (failureLogError) {
             console.error('Failed to persist translation failure:', failureLogError)
           }
@@ -395,13 +396,14 @@ export async function POST(request: NextRequest) {
             }
           }
         } finally {
+          finish()
           // Ensure timeout is cleared
           if (progressTimeoutId) {
             clearTimeout(progressTimeoutId)
           }
           if (!controllerClosed) {
             controllerClosed = true
-            controller.close()
+            try { controller.close() } catch { /* disconnected */ }
           }
         }
       }

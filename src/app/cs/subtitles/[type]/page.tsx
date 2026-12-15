@@ -1,3 +1,4 @@
+import { alternates } from '@/i18n/site'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { CatalogHub } from '@/components/catalog/catalog-hub'
@@ -15,7 +16,7 @@ export async function generateMetadata({ params }: { params: Promise<{ type: str
   const language = catalogLanguages.find((item) => item.slug === category)
   if (language) {
     const available = (await fetchLanguageCatalogTitles(toOpenSubtitlesLanguageCodes(language.code))).length
-    return { title: `Titulky v ${language.csName} pro filmy a seriály`, description: `Procházejte ověřenou dostupnost titulků v ${language.csName}, porovnejte release a otevřete výsledek u zdroje.`, robots: { index: available >= 3, follow: true }, alternates: { canonical: `/cs/subtitles/${category}`, languages: { en: `/subtitles/${category}`, cs: `/cs/subtitles/${category}`, 'x-default': `/subtitles/${category}` } }, openGraph: { title: `${language.name} titulky | SubtitleBot`, description: `Aktuální dostupnost titulků v ${language.csName}.`, url: `/cs/subtitles/${category}`, images: ['/og-image-cs.png'] } }
+    return { title: `Titulky v ${language.csName} pro filmy a seriály`, description: `Procházejte ověřenou dostupnost titulků v ${language.csName}, porovnejte release a otevřete výsledek u zdroje.`, robots: { index: available >= 3, follow: true }, alternates: alternates(`/subtitles/${category}`, 'cs'), openGraph: { title: `${language.name} titulky | SubtitleBot`, description: `Aktuální dostupnost titulků v ${language.csName}.`, url: `/cs/subtitles/${category}`, images: ['/og-image-cs.png'] } }
   }
   const metadata: Record<string, [string, string]> = {
     movies: ['Filmové titulky: katalog populárních filmů', 'Procházejte filmové subtitle stránky s aktuálním vzorkem jazyků a release z OpenSubtitles.'],
@@ -24,7 +25,7 @@ export async function generateMetadata({ params }: { params: Promise<{ type: str
     latest: ['Nejnovější tituly v katalogu titulků', 'Procházejte novější filmy a seriály v ověřovaném výchozím katalogu SubtitleBot.'],
   }
   if (!metadata[category]) return {}
-  return { title: metadata[category][0], description: metadata[category][1], alternates: { canonical: `/cs/subtitles/${category}`, languages: { en: `/subtitles/${category}`, cs: `/cs/subtitles/${category}`, 'x-default': `/subtitles/${category}` } }, openGraph: { title: metadata[category][0], description: metadata[category][1], url: `/cs/subtitles/${category}`, images: ['/og-image-cs.png'] } }
+  return { title: metadata[category][0], description: metadata[category][1], alternates: alternates(`/subtitles/${category}`, 'cs'), openGraph: { title: metadata[category][0], description: metadata[category][1], url: `/cs/subtitles/${category}`, images: ['/og-image-cs.png'] } }
 }
 
 export default async function CzechSubtitleCategoryPage({ params }: { params: Promise<{ type: string }> }) {

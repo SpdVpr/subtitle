@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import React, { useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -26,7 +27,7 @@ interface VideoSubtitleControlsProps {
   configuration: OverlayConfiguration
   onConfigurationChange: (config: OverlayConfiguration) => void
   onFileUpload: (event: React.ChangeEvent<HTMLInputElement>) => void
-  onLoadFromTranslation: () => void
+  onLoadFromTranslation: React.ComponentProps<typeof TranslationSelectorDialog>['onTranslationSelect']
   entries: OverlaySubtitleEntry[]
   currentTime: number
   compact?: boolean
@@ -61,6 +62,8 @@ export function VideoSubtitleControls({
   currentTime,
   compact = false
 }: VideoSubtitleControlsProps) {
+  const { tr } = useSite()
+
   const [isCollapsed, setIsCollapsed] = useState(false)
 
   const updateConfiguration = (updates: Partial<OverlayConfiguration>) => {
@@ -100,7 +103,7 @@ export function VideoSubtitleControls({
     return (
       <div className="space-y-3">
         <div className="space-y-2">
-          <Label className="text-sm font-medium">Select File</Label>
+          <Label className="text-sm font-medium">{tr("Select File")}</Label>
           <div className="relative">
             <Input
               id="subtitle-file-compact"
@@ -116,7 +119,7 @@ export function VideoSubtitleControls({
               onClick={() => document.getElementById('subtitle-file-compact')?.click()}
             >
               <Upload className="h-4 w-4 mr-2" />
-              Load from PC
+              {tr("Load from PC")}
             </Button>
           </div>
         </div>
@@ -126,7 +129,7 @@ export function VideoSubtitleControls({
             <span className="w-full border-t" />
           </div>
           <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-background px-2 text-muted-foreground">or</span>
+            <span className="bg-background px-2 text-muted-foreground">{tr("or")}</span>
           </div>
         </div>
 
@@ -139,7 +142,7 @@ export function VideoSubtitleControls({
               size="sm"
             >
               <Upload className="h-4 w-4 mr-2" />
-              Load from Translation
+              {tr("Load from Translation")}
             </Button>
           }
         />
@@ -154,12 +157,12 @@ export function VideoSubtitleControls({
         <CardHeader className="pb-3">
           <CardTitle className="text-lg flex items-center space-x-2">
             <Upload className="h-4 w-4" />
-            <span>Subtitles</span>
+            <span>{tr("Subtitles")}</span>
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="space-y-2">
-            <Label className="text-sm font-medium">Select File</Label>
+            <Label className="text-sm font-medium">{tr("Select File")}</Label>
             <div className="relative">
               <Input
                 id="subtitle-file"
@@ -175,7 +178,7 @@ export function VideoSubtitleControls({
                 onClick={() => document.getElementById('subtitle-file')?.click()}
               >
                 <Upload className="h-4 w-4 mr-2" />
-                Load from PC
+                {tr("Load from PC")}
               </Button>
             </div>
           </div>
@@ -185,7 +188,7 @@ export function VideoSubtitleControls({
               <span className="w-full border-t" />
             </div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-background px-2 text-muted-foreground">or</span>
+              <span className="bg-background px-2 text-muted-foreground">{tr("or")}</span>
             </div>
           </div>
 
@@ -198,14 +201,14 @@ export function VideoSubtitleControls({
                 size="sm"
               >
                 <Upload className="h-4 w-4 mr-2" />
-                Load from Translation
+                {tr("Load from Translation")}
               </Button>
             }
           />
 
           {entries.length > 0 && (
             <div className="text-sm text-green-600 dark:text-green-400">
-              ✅ {entries.length} subtitles loaded
+              ✅ {entries.length} {tr("subtitles loaded")}
             </div>
           )}
         </CardContent>

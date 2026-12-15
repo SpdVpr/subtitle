@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useState, useRef, useMemo, useCallback, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
@@ -69,6 +70,8 @@ export function AdvancedSubtitleEditor({
   onSave,
   locale = 'en'
 }: AdvancedSubtitleEditorProps) {
+  const { tr } = useSite()
+
   const [selectedEntries, setSelectedEntries] = useState<Set<number>>(new Set())
   const [editingEntry, setEditingEntry] = useState<number | null>(null)
   const [searchTerm, setSearchTerm] = useState('')
@@ -388,7 +391,7 @@ export function AdvancedSubtitleEditor({
       entry.index = idx + 1
     })
     onEntriesChange(newEntries)
-    toast.success('Entry deleted')
+    toast.success(tr("Entry deleted"))
   }, [entries, onEntriesChange])
 
   const addEntry = useCallback((afterIndex: number) => {
@@ -419,7 +422,7 @@ export function AdvancedSubtitleEditor({
 
     onEntriesChange(newEntries)
     setEditingEntry(afterIndex + 1)
-    toast.success('New entry added')
+    toast.success(tr("New entry added"))
   }, [entries, onEntriesChange])
 
   // Optimized Undo/Redo
@@ -430,7 +433,7 @@ export function AdvancedSubtitleEditor({
       newEntries[action.index] = action.oldValue
       onEntriesChange(newEntries)
       setHistoryIndex(prev => prev - 1)
-      toast.success('Undone')
+      toast.success(tr("Undone"))
     }
   }, [historyIndex, editHistory, entries, onEntriesChange])
 
@@ -441,7 +444,7 @@ export function AdvancedSubtitleEditor({
       newEntries[action.index] = action.newValue
       onEntriesChange(newEntries)
       setHistoryIndex(prev => prev + 1)
-      toast.success('Redone')
+      toast.success(tr("Redone"))
     }
   }, [historyIndex, editHistory, entries, onEntriesChange])
 
@@ -493,11 +496,11 @@ export function AdvancedSubtitleEditor({
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-4">
             <Badge variant="outline" className="bg-blue-50 dark:bg-blue-950">
-              {entries.length} subtitles
+              {entries.length} {tr("subtitles")}
             </Badge>
             {selectedEntries.size > 0 && (
               <Badge variant="outline" className="bg-purple-50 dark:bg-purple-950">
-                {selectedEntries.size} selected
+                {selectedEntries.size} {tr("selected")}
               </Badge>
             )}
           </div>
@@ -514,7 +517,7 @@ export function AdvancedSubtitleEditor({
               }`}
             >
               {isFloating ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
-              <span className="hidden sm:inline">{isFloating ? 'Dock Editor' : 'Float Editor'}</span>
+              <span className="hidden sm:inline">{isFloating ? tr("Dock Editor") : tr("Float Editor")}</span>
             </Button>
             <Button
               variant="ghost"
@@ -523,7 +526,7 @@ export function AdvancedSubtitleEditor({
               className="flex items-center space-x-2"
             >
               <RotateCcw className="h-4 w-4" />
-              <span className="hidden sm:inline">Reset</span>
+              <span className="hidden sm:inline">{tr("Reset")}</span>
             </Button>
           </div>
         </div>
@@ -570,7 +573,7 @@ export function AdvancedSubtitleEditor({
           >
             <div className="flex items-center space-x-2">
               <Move className="h-4 w-4" />
-              <span className="font-medium">Subtitle Editor</span>
+              <span className="font-medium">{tr("Subtitle Editor")}</span>
             </div>
             <div className="flex items-center space-x-2">
               <Button
@@ -582,7 +585,7 @@ export function AdvancedSubtitleEditor({
                   } else {
                     // Default save behavior
                     if (entries.length === 0) {
-                      toast.error('No subtitles to save')
+                      toast.error(tr("No subtitles to save"))
                       return
                     }
 
@@ -599,15 +602,15 @@ export function AdvancedSubtitleEditor({
                       document.body.removeChild(link)
                       URL.revokeObjectURL(url)
 
-                      toast.success('Subtitles saved successfully!')
+                      toast.success(tr("Subtitles saved successfully!"))
                     } catch (error) {
                       console.error('Failed to save subtitles:', error)
-                      toast.error('Failed to save subtitles')
+                      toast.error(tr("Failed to save subtitles"))
                     }
                   }
                 }}
                 className="h-6 w-6 p-0 text-white hover:bg-white/20"
-                title="Save file"
+                title={tr("Save file")}
               >
                 <Save className="h-3 w-3" />
               </Button>
@@ -616,7 +619,7 @@ export function AdvancedSubtitleEditor({
                 size="sm"
                 onClick={toggleFloatingMode}
                 className="h-6 w-6 p-0 text-white hover:bg-white/20"
-                title="Dock window"
+                title={tr("Dock window")}
               >
                 <Minimize2 className="h-3 w-3" />
               </Button>
@@ -632,7 +635,7 @@ export function AdvancedSubtitleEditor({
               <div className="relative flex-1 max-w-md">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
-                  placeholder="Search subtitles..."
+                  placeholder={tr("Search subtitles...")}
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="pl-10 bg-background/50"
@@ -647,7 +650,7 @@ export function AdvancedSubtitleEditor({
                   className="flex items-center space-x-2"
                 >
                   <Eye className="h-4 w-4" />
-                  <span className="hidden sm:inline">Original</span>
+                  <span className="hidden sm:inline">{tr("Original")}</span>
                 </Button>
 
                 <Button
@@ -657,7 +660,7 @@ export function AdvancedSubtitleEditor({
                   className="flex items-center space-x-2"
                 >
                   <Filter className="h-4 w-4" />
-                  <span className="hidden sm:inline">Modified</span>
+                  <span className="hidden sm:inline">{tr("Modified")}</span>
                 </Button>
               </div>
             </div>
@@ -672,7 +675,7 @@ export function AdvancedSubtitleEditor({
                 className="flex items-center space-x-2"
               >
                 <Undo className="h-4 w-4" />
-                <span className="hidden sm:inline">Undo</span>
+                <span className="hidden sm:inline">{tr("Undo")}</span>
               </Button>
               <Button
                 variant="ghost"
@@ -682,7 +685,7 @@ export function AdvancedSubtitleEditor({
                 className="flex items-center space-x-2"
               >
                 <Redo className="h-4 w-4" />
-                <span className="hidden sm:inline">Redo</span>
+                <span className="hidden sm:inline">{tr("Redo")}</span>
               </Button>
 
               <div className="h-4 w-px bg-border mx-2" />
@@ -696,7 +699,7 @@ export function AdvancedSubtitleEditor({
                   } else {
                     // Auto-save with smart filename
                     if (entries.length === 0) {
-                      toast.error('No subtitles to save')
+                      toast.error(tr("No subtitles to save"))
                       return
                     }
 
@@ -721,20 +724,20 @@ export function AdvancedSubtitleEditor({
                       document.body.removeChild(link)
                       URL.revokeObjectURL(url)
 
-                      toast.success('Subtitles saved successfully!', {
+                      toast.success(tr("Subtitles saved successfully!"), {
                         description: downloadName
                       })
                     } catch (error) {
                       console.error('Failed to save subtitles:', error)
-                      toast.error('Failed to save subtitles')
+                      toast.error(tr("Failed to save subtitles"))
                     }
                   }
                 }}
                 className="flex items-center space-x-2 text-green-600 hover:text-green-700 hover:bg-green-50 dark:text-green-400 dark:hover:text-green-300 dark:hover:bg-green-950"
-                title="Save file"
+                title={tr("Save file")}
               >
                 <Save className="h-4 w-4" />
-                <span className="hidden sm:inline">Save</span>
+                <span className="hidden sm:inline">{tr("Save")}</span>
               </Button>
             </div>
           </div>
@@ -760,7 +763,7 @@ export function AdvancedSubtitleEditor({
                   ${isFloating ? 'px-4 py-3 text-sm' : 'px-8 py-4 text-base'}`}
               >
                 <Edit3 className={isFloating ? "h-5 w-5" : "h-6 w-6"} />
-                <span>Editor</span>
+                <span>{tr("Editor")}</span>
               </TabsTrigger>
               <TabsTrigger
                 value="search-replace"
@@ -778,7 +781,7 @@ export function AdvancedSubtitleEditor({
                   ${isFloating ? 'px-4 py-3 text-sm' : 'px-8 py-4 text-base'}`}
               >
                 <Replace className={isFloating ? "h-5 w-5" : "h-6 w-6"} />
-                <span>Find & Replace</span>
+                <span>{tr("Find & Replace")}</span>
               </TabsTrigger>
               <TabsTrigger
                 value="sync"
@@ -796,7 +799,7 @@ export function AdvancedSubtitleEditor({
                   ${isFloating ? 'px-4 py-3 text-sm' : 'px-8 py-4 text-base'}`}
               >
                 <Clock className={isFloating ? "h-5 w-5" : "h-6 w-6"} />
-                <span>{locale === 'cs' ? 'Synchronizace' : 'Sync'}</span>
+                <span>{locale === 'cs' ? 'Synchronizace' : tr("Sync")}</span>
               </TabsTrigger>
             </TabsList>
           </div>

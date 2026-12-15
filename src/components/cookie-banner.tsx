@@ -102,63 +102,22 @@ export function CookieBannerCZ() {
   if (!showBanner) return null
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center p-4 pointer-events-none">
-      <Card className="w-full max-w-2xl pointer-events-auto shadow-2xl border-2">
-        <CardContent className="p-6">
+    <div className={showSettings ? 'sb-consent sb-consent-settings' : 'sb-consent'}>
+      <Card className="pointer-events-auto max-h-[85dvh] w-full overflow-y-auto overscroll-contain shadow-xl">
+        <CardContent className={showSettings ? 'p-5' : 'sb-consent-content'}>
           {!showSettings ? (
-            // Simple banner
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <Cookie className="h-6 w-6 text-blue-600 mt-1 flex-shrink-0" />
-                <div className="flex-1">
-                  <h3 className="font-semibold text-lg mb-2">
-                    Používáme cookies 🍪
-                  </h3>
-                  <p className="text-sm text-muted-foreground mb-4">
-                    Používáme cookies k zajištění správného fungování webu, analýze návštěvnosti 
-                    a zlepšení vašeho zážitku. Kliknutím na "Přijmout vše" souhlasíte s používáním 
-                    všech cookies.
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Více informací najdete v naší{' '}
-                    <Link href="/cs/cookies" className="text-blue-600 hover:underline">
-                      Cookie Policy
-                    </Link>
-                    {' '}a{' '}
-                    <Link href="/cs/privacy" className="text-blue-600 hover:underline">
-                      Zásadách ochrany osobních údajů
-                    </Link>
-                    .
-                  </p>
-                </div>
+            <>
+              <p>
+                Cookies zajišťují chod webu. S vaším souhlasem je používáme i pro analýzu návštěvnosti a marketing.{' '}
+                <Link prefetch={false} href={'/cs/cookies'}>Cookies</Link>
+                {' · '}<Link prefetch={false} href={'/cs/privacy'}>Soukromí</Link>
+              </p>
+              <div className="sb-consent-actions">
+                <button type="button" onClick={() => setShowSettings(true)}>Nastavení</button>
+                <button type="button" onClick={rejectAll}>Odmítnout vše</button>
+                <button type="button" onClick={acceptAll}>Přijmout vše</button>
               </div>
-
-              <div className="flex flex-col sm:flex-row gap-2 justify-end">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setShowSettings(true)}
-                  className="flex items-center gap-2"
-                >
-                  <Settings className="h-4 w-4" />
-                  Nastavení
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={rejectAll}
-                >
-                  Odmítnout vše
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={acceptAll}
-                  className="bg-blue-600 hover:bg-blue-700"
-                >
-                  Přijmout vše
-                </Button>
-              </div>
-            </div>
+            </>
           ) : (
             // Detailed settings
             <div className="space-y-4">
@@ -256,7 +215,7 @@ export function CookieBannerCZ() {
                 <Button
                   size="sm"
                   onClick={acceptSelected}
-                  className="bg-blue-600 hover:bg-blue-700"
+                  className="bg-primary hover:bg-primary/90"
                 >
                   Uložit nastavení
                 </Button>

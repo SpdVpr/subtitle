@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import React, { useMemo } from 'react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -15,6 +16,8 @@ export function SubtitlePreviewTable({
   currentTime,
   className = ''
 }: SubtitlePreviewTableProps) {
+  const { tr } = useSite()
+
   // Find current subtitle and surrounding entries
   const { currentIndex, visibleEntries } = useMemo(() => {
     if (entries.length === 0) {
@@ -59,11 +62,11 @@ export function SubtitlePreviewTable({
     return (
       <Card className={className}>
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm">Subtitle Preview</CardTitle>
+          <CardTitle className="text-sm">{tr("Subtitle Preview")}</CardTitle>
         </CardHeader>
         <CardContent>
           <div className="text-sm text-muted-foreground text-center py-4">
-            No subtitles loaded
+            {tr("No subtitles loaded")}
           </div>
         </CardContent>
       </Card>
@@ -73,7 +76,7 @@ export function SubtitlePreviewTable({
   return (
     <Card className={className}>
       <CardHeader className="pb-3">
-        <CardTitle className="text-sm">Subtitle Preview</CardTitle>
+        <CardTitle className="text-sm">{tr("Subtitle Preview")}</CardTitle>
       </CardHeader>
       <CardContent>
         <div className="space-y-1 max-h-60 overflow-y-auto">
@@ -108,7 +111,7 @@ export function SubtitlePreviewTable({
         {currentIndex !== -1 && (
           <div className="mt-3 pt-3 border-t">
             <div className="text-xs text-muted-foreground">
-              Current: #{entries[currentIndex].index} at {formatTime(currentTime * 1000)}
+              {tr("Current: #")}{entries[currentIndex].index} {tr("at")} {formatTime(currentTime * 1000)}
             </div>
           </div>
         )}

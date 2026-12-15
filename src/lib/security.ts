@@ -151,7 +151,7 @@ export class SecurityService {
       return realIP
     }
     
-    return request.ip || 'unknown'
+    return 'unknown'
   }
   
   /**

@@ -3,9 +3,9 @@ import { pageMetadata } from '@/lib/seo'
 export const metadata = pageMetadata({
   locale: 'en',
   path: '/pricing',
-  title: 'Pricing: Pay-As-You-Go Subtitle Translation Credits',
+  title: 'Audio Transcription and Subtitle Translation Pricing',
   description:
-    'Translate your first complete subtitle file free, then pay only for what you translate with credit packs. No subscription and purchased credits never expire.',
+    'Your first file is free. Translate existing subtitles or generate them from video, including translation. Further transcriptions cost 1.5 credits per started minute.',
   keywords: ['subtitle translation pricing', 'subtitle translator cost', 'pay per use subtitle translation', 'SubtitleBot credits'],
 })
 

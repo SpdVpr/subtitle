@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { alternates } from '@/i18n/site'
 
 /**
  * Shared metadata helpers so every public page declares its own canonical URL,
@@ -13,12 +14,7 @@ export const SITE_NAME = 'SubtitleBot'
 
 /** `path` is the English path without locale prefix ('' for the homepage). */
 export function localizedAlternates(path: string, locale: SiteLocale): NonNullable<Metadata['alternates']> {
-  const en = path || '/'
-  const cs = `/cs${path}`
-  return {
-    canonical: locale === 'cs' ? cs : en,
-    languages: { en, cs, 'x-default': en },
-  }
+  return alternates(path, locale)
 }
 
 interface PageMetadataInput {

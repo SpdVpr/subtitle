@@ -19,19 +19,19 @@ export default function NotFound() {
 
         <div className="space-y-4">
           <Link
-            href="/"
+            href="/subtitles-search"
             className="inline-block bg-primary text-primary-foreground px-6 py-3 rounded-lg hover:bg-primary/90 transition-colors"
           >
-            Go Home
+            Search subtitles
           </Link>
 
           <div className="text-sm text-muted-foreground">
-            <Link href="/dashboard" className="text-primary hover:underline">
-              Dashboard
+            <Link href="/translate" className="text-primary hover:underline">
+              Translate a file
             </Link>
             {' • '}
-            <Link href="/pricing" className="text-primary hover:underline">
-              Pricing
+            <Link href="/" className="text-primary hover:underline">
+              Home
             </Link>
           </div>
         </div>

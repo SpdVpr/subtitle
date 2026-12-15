@@ -119,11 +119,12 @@ export class BatchProcessor {
       this.jobs.set(jobId, job)
       this.notifyProgress(jobId)
 
+      const cancelled = () => job.status === 'cancelled'
       const translationService = TranslationServiceFactory.create(job.aiService)
       const translatedFiles: { name: string; content: string }[] = []
 
       for (let i = 0; i < files.length; i++) {
-        if (job.status === 'cancelled') break
+        if (cancelled()) break
 
         const file = files[i]
         const batchFile = job.files[i]
@@ -151,7 +152,7 @@ export class BatchProcessor {
 
           // Translate chunks with progress updates
           for (let chunkIndex = 0; chunkIndex < textChunks.length; chunkIndex++) {
-            if (job.status === 'cancelled') break
+            if (cancelled()) break
 
             const chunk = textChunks[chunkIndex]
             const translatedChunk = await translationService.translate(
@@ -168,7 +169,7 @@ export class BatchProcessor {
             this.notifyProgress(jobId)
           }
 
-          if (job.status === 'cancelled') break
+          if (cancelled()) break
 
           // Merge translated chunks
           const translatedEntries = SubtitleProcessor.mergeTranslatedChunks(
@@ -212,7 +213,7 @@ export class BatchProcessor {
         }
       }
 
-      if (job.status === 'cancelled') return
+      if (cancelled()) return
 
       // Create ZIP file with all translated files
       if (translatedFiles.length > 0) {

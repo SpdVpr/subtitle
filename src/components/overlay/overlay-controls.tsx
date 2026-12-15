@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import React, { useState } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -83,6 +84,8 @@ export function OverlayControls({
   onLoadFromTranslation,
   className
 }: OverlayControlsProps) {
+  const { tr } = useSite()
+
   const [isCollapsed, setIsCollapsed] = useState(false)
 
   const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -127,7 +130,7 @@ export function OverlayControls({
         <div className="flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <Settings className="h-5 w-5" />
-            <CardTitle className="text-lg">Subtitle Overlay</CardTitle>
+            <CardTitle className="text-lg">{tr("Subtitle Overlay")}</CardTitle>
           </div>
           <div className="flex items-center space-x-2">
             <Button
@@ -147,14 +150,14 @@ export function OverlayControls({
           </div>
         </div>
         <CardDescription>
-          Customize subtitle appearance and behavior
+          {tr("Customize subtitle appearance and behavior")}
         </CardDescription>
       </CardHeader>
 
       <CardContent className="space-y-6">
         {/* File Upload */}
         <div className="space-y-2">
-          <Label htmlFor="subtitle-file">Load Subtitle File</Label>
+          <Label htmlFor="subtitle-file">{tr("Load Subtitle File")}</Label>
           <div className="flex space-x-2">
             <Input
               id="subtitle-file"
@@ -177,7 +180,7 @@ export function OverlayControls({
               className="w-full"
             >
               <Upload className="h-4 w-4 mr-2" />
-              Load from Translation Results
+              {tr("Load from Translation Results")}
             </Button>
           )}
         </div>
@@ -188,15 +191,15 @@ export function OverlayControls({
           <TabsList className="grid w-full grid-cols-3">
             <TabsTrigger value="style" className="flex items-center space-x-1">
               <Type className="h-4 w-4" />
-              <span>Style</span>
+              <span>{tr("Style")}</span>
             </TabsTrigger>
             <TabsTrigger value="position" className="flex items-center space-x-1">
               <Move className="h-4 w-4" />
-              <span>Position</span>
+              <span>{tr("Position")}</span>
             </TabsTrigger>
             <TabsTrigger value="sync" className="flex items-center space-x-1">
               <Clock className="h-4 w-4" />
-              <span>Sync</span>
+              <span>{tr("Sync")}</span>
             </TabsTrigger>
           </TabsList>
 
@@ -205,7 +208,7 @@ export function OverlayControls({
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
-                  <Label>Font Size</Label>
+                  <Label>{tr("Font Size")}</Label>
                   <Slider
                     value={[configuration.style.fontSize]}
                     onValueChange={([value]) => updateStyle({ fontSize: value })}
@@ -215,12 +218,12 @@ export function OverlayControls({
                     className="w-full"
                   />
                   <div className="text-xs text-muted-foreground text-center">
-                    {configuration.style.fontSize}px
+                    {configuration.style.fontSize}{tr("px")}
                   </div>
                 </div>
                 
                 <div className="space-y-2">
-                  <Label>Font Weight</Label>
+                  <Label>{tr("Font Weight")}</Label>
                   <Select
                     value={configuration.style.fontWeight}
                     onValueChange={(value) => updateStyle({ fontWeight: value as any })}
@@ -240,7 +243,7 @@ export function OverlayControls({
               </div>
 
               <div className="space-y-2">
-                <Label>Font Family</Label>
+                <Label>{tr("Font Family")}</Label>
                 <Select
                   value={configuration.style.fontFamily}
                   onValueChange={(value) => updateStyle({ fontFamily: value })}
@@ -265,7 +268,7 @@ export function OverlayControls({
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
-                  <Label>Text Color</Label>
+                  <Label>{tr("Text Color")}</Label>
                   <div className="flex space-x-2">
                     <Input
                       type="color"
@@ -282,7 +285,7 @@ export function OverlayControls({
                 </div>
                 
                 <div className="space-y-2">
-                  <Label>Background</Label>
+                  <Label>{tr("Background")}</Label>
                   <div className="flex space-x-2">
                     <Input
                       type="color"
@@ -300,7 +303,7 @@ export function OverlayControls({
               </div>
 
               <div className="space-y-2">
-                <Label>Background Opacity</Label>
+                <Label>{tr("Background Opacity")}</Label>
                 <Slider
                   value={[configuration.style.backgroundOpacity]}
                   onValueChange={([value]) => updateStyle({ backgroundOpacity: value })}
@@ -320,7 +323,7 @@ export function OverlayControls({
             {/* Position Settings */}
             <div className="space-y-3">
               <div className="space-y-2">
-                <Label>Anchor Point</Label>
+                <Label>{tr("Anchor Point")}</Label>
                 <Select
                   value={configuration.position.anchor}
                   onValueChange={(value) => updatePosition({ anchor: value as any })}
@@ -340,7 +343,7 @@ export function OverlayControls({
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2">
-                  <Label>X Position (%)</Label>
+                  <Label>{tr("X Position (%)")}</Label>
                   <Slider
                     value={[configuration.position.x]}
                     onValueChange={([value]) => updatePosition({ x: value })}
@@ -355,7 +358,7 @@ export function OverlayControls({
                 </div>
                 
                 <div className="space-y-2">
-                  <Label>Y Position (%)</Label>
+                  <Label>{tr("Y Position (%)")}</Label>
                   <Slider
                     value={[configuration.position.y]}
                     onValueChange={([value]) => updatePosition({ y: value })}
@@ -376,7 +379,7 @@ export function OverlayControls({
             {/* Behavior Settings */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <Label htmlFor="snap-edges">Snap to Edges</Label>
+                <Label htmlFor="snap-edges">{tr("Snap to Edges")}</Label>
                 <Switch
                   id="snap-edges"
                   checked={configuration.snapToEdges}
@@ -385,7 +388,7 @@ export function OverlayControls({
               </div>
               
               <div className="flex items-center justify-between">
-                <Label htmlFor="fade-inout">Fade In/Out</Label>
+                <Label htmlFor="fade-inout">{tr("Fade In/Out")}</Label>
                 <Switch
                   id="fade-inout"
                   checked={configuration.fadeInOut}
@@ -399,7 +402,7 @@ export function OverlayControls({
             {/* Synchronization Settings */}
             <div className="space-y-3">
               <div className="space-y-2">
-                <Label>Time Offset (ms)</Label>
+                <Label>{tr("Time Offset (ms)")}</Label>
                 <div className="flex space-x-2">
                   <Input
                     type="number"
@@ -412,7 +415,7 @@ export function OverlayControls({
                     variant="outline"
                     size="sm"
                     onClick={() => updateSynchronization({ offset: configuration.synchronization.offset - 500 })}
-                    title="Subtract 500ms"
+                    title={tr("Subtract 500ms")}
                   >
                     -500
                   </Button>
@@ -420,7 +423,7 @@ export function OverlayControls({
                     variant="outline"
                     size="sm"
                     onClick={() => updateSynchronization({ offset: configuration.synchronization.offset + 500 })}
-                    title="Add 500ms"
+                    title={tr("Add 500ms")}
                   >
                     +500
                   </Button>
@@ -429,21 +432,21 @@ export function OverlayControls({
                     size="sm"
                     onClick={() => updateSynchronization({ offset: 0 })}
                   >
-                    Reset
+                    {tr("Reset")}
                   </Button>
                 </div>
                 <div className="text-xs text-muted-foreground">
-                  {configuration.synchronization.offset > 0 ? '+' : ''}{configuration.synchronization.offset}ms
+                  {configuration.synchronization.offset > 0 ? '+' : ''}{configuration.synchronization.offset}{tr("ms")}
                   {configuration.synchronization.offset !== 0 && (
                     <span className="ml-2">
-                      ({configuration.synchronization.offset > 0 ? 'Subtitles delayed' : 'Subtitles advanced'})
+                      ({configuration.synchronization.offset > 0 ? tr("Subtitles delayed") : tr("Subtitles advanced")})
                     </span>
                   )}
                 </div>
               </div>
 
               <div className="space-y-2">
-                <Label>Speed Multiplier</Label>
+                <Label>{tr("Speed Multiplier")}</Label>
                 <Slider
                   value={[configuration.synchronization.speedMultiplier]}
                   onValueChange={([value]) => updateSynchronization({ speedMultiplier: value })}
@@ -453,11 +456,11 @@ export function OverlayControls({
                   className="w-full"
                 />
                 <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>0.5x (Slower)</span>
+                  <span>{tr("0.5x (Slower)")}</span>
                   <span className="font-medium">
                     {configuration.synchronization.speedMultiplier.toFixed(1)}x
                   </span>
-                  <span>2.0x (Faster)</span>
+                  <span>{tr("2.0x (Faster)")}</span>
                 </div>
               </div>
 
@@ -465,7 +468,7 @@ export function OverlayControls({
 
               {/* Quick Sync Buttons */}
               <div className="space-y-2">
-                <Label>Quick Adjustments</Label>
+                <Label>{tr("Quick Adjustments")}</Label>
                 <div className="grid grid-cols-2 gap-2">
                   <Button
                     variant="outline"
@@ -507,7 +510,7 @@ export function OverlayControls({
               </div>
 
               <div className="space-y-2">
-                <Label>Speed Presets</Label>
+                <Label>{tr("Speed Presets")}</Label>
                 <div className="grid grid-cols-3 gap-2">
                   <Button
                     variant={configuration.synchronization.speedMultiplier === 0.8 ? "default" : "outline"}
@@ -545,7 +548,7 @@ export function OverlayControls({
           className="w-full"
         >
           <RotateCcw className="h-4 w-4 mr-2" />
-          Reset to Defaults
+          {tr("Reset to Defaults")}
         </Button>
       </CardContent>
     </Card>

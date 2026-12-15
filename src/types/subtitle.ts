@@ -21,6 +21,9 @@ export interface TranslationRequest {
 }
 
 export interface TranslationResult {
+  seriesContext?: import('@/lib/series-context').SeriesStatus
+  contextFallback?: boolean
+  review?: { count: number; indices: number[] }
   id?: string
   originalFileName?: string
   translatedFileName?: string

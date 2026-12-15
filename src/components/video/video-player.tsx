@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import React, { useRef, useEffect, useCallback } from 'react'
 
@@ -16,7 +17,7 @@ interface VideoPlayerProps {
   onTimeUpdate: (time: number) => void
   onDurationChange: (duration: number) => void
   onPlayStateChange: (isPlaying: boolean) => void
-  videoRef?: React.RefObject<HTMLVideoElement>
+  videoRef?: React.RefObject<HTMLVideoElement | null>
 }
 
 export function VideoPlayer({
@@ -29,6 +30,8 @@ export function VideoPlayer({
   onPlayStateChange,
   videoRef
 }: VideoPlayerProps) {
+  const { tr } = useSite()
+
   const localVideoRef = useRef<HTMLVideoElement>(null)
   const actualVideoRef = videoRef || localVideoRef
   const iframeRef = useRef<HTMLIFrameElement>(null)
@@ -133,7 +136,7 @@ export function VideoPlayer({
             frameBorder="0"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowFullScreen
-            title="YouTube Video"
+            title={tr("YouTube Video")}
           />
         )
 
@@ -146,7 +149,7 @@ export function VideoPlayer({
             frameBorder="0"
             allow="autoplay; fullscreen; picture-in-picture"
             allowFullScreen
-            title="Vimeo Video"
+            title={tr("Vimeo Video")}
           />
         )
 
@@ -158,7 +161,7 @@ export function VideoPlayer({
             className="w-full h-full"
             frameBorder="0"
             allowFullScreen
-            title="Video Player"
+            title={tr("Video Player")}
           />
         )
 
@@ -167,7 +170,7 @@ export function VideoPlayer({
           <div className="w-full h-full flex items-center justify-center bg-gray-900 text-white">
             <div className="text-center">
               <div className="text-4xl mb-4">⚠️</div>
-              <div>Unsupported video format</div>
+              <div>{tr("Unsupported video format")}</div>
             </div>
           </div>
         )

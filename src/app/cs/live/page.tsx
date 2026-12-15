@@ -1,3 +1,4 @@
+import { alternates } from '@/i18n/site'
 import { Metadata } from 'next'
 import { LiveStreamPlayer } from '@/components/promo/live-stream-player'
 
@@ -21,14 +22,7 @@ export const metadata: Metadata = {
       'Kvíz, který nikdy nespí. Sleduj živě, hlasuj v chatu písmenem A-D a šplhej v globálním žebříčku.',
     url: '/cs/live',
   },
-  alternates: {
-    canonical: '/cs/live',
-    languages: {
-      en: '/live',
-      cs: '/cs/live',
-      'x-default': '/live',
-    },
-  },
+  alternates: alternates('/live', 'cs'),
 }
 
 export default function LivePageCs() {

@@ -136,7 +136,7 @@ export async function GET(req: NextRequest) {
     } else {
       // Client SDK fallback
       const { collection, getDocs, query, orderBy, limit } = await import('firebase/firestore')
-      const { db: clientDb } = await import('@/lib/firebase-db')
+      const clientDb = (await import('@/lib/firebase-db')).requireClientDb()
       
       // Get all vouchers
       const vouchersSnapshot = await getDocs(collection(clientDb, 'vouchers'))

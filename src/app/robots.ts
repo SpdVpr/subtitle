@@ -1,6 +1,8 @@
 import { MetadataRoute } from 'next'
+import { additionalLocales, privatePaths } from '@/i18n/site'
 
 const blockedPaths = [
+  ...additionalLocales.flatMap(locale => privatePaths.map(path => '/' + locale + path)),
   '/api/',
   '/dashboard',
   '/cs/dashboard',

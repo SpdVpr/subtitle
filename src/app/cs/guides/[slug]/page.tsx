@@ -1,3 +1,4 @@
+import { alternates } from '@/i18n/site'
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { GuideArticle } from '@/components/guides/guide-article'
@@ -11,7 +12,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!guide) return {}
   return {
     title: guide.title, description: guide.description,
-    alternates: { canonical: `/cs/guides/${slug}`, languages: { en: `/guides/${slug}`, cs: `/cs/guides/${slug}`, 'x-default': `/guides/${slug}` } },
+    alternates: alternates(`/guides/${slug}`, 'cs'),
     openGraph: { title: guide.title, description: guide.description, type: 'article', url: `/cs/guides/${slug}`, images: ['/og-image-cs.png'], modifiedTime: guide.updated, publishedTime: guide.updated },
   }
 }

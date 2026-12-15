@@ -1,4 +1,6 @@
 'use client'
+import { PendingFile } from './pending-file'
+import { useSite } from '@/i18n/client'
 
 import { useState, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
@@ -14,7 +16,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { Chrome, Loader2, AlertCircle } from 'lucide-react'
 import { currentRedirect } from '@/lib/safe-redirect'
 
-const createLoginSchema = (locale: 'en' | 'cs' = 'en') => {
+const createLoginSchema = (locale: 'en' | 'cs', tr: (key: string) => string) => {
   const messages = {
     en: {
       invalidEmail: 'Invalid email address',
@@ -29,8 +31,8 @@ const createLoginSchema = (locale: 'en' | 'cs' = 'en') => {
   const m = messages[locale]
 
   return z.object({
-    email: z.string().email(m.invalidEmail),
-    password: z.string().min(6, m.passwordMin),
+    email: z.string().email(tr(m.invalidEmail)),
+    password: z.string().min(6, tr(m.passwordMin)),
   })
 }
 
@@ -41,25 +43,29 @@ interface LoginFormProps {
 }
 
 export function LoginForm({ locale = 'en' }: LoginFormProps) {
+  const { tr, localPath } = useSite()
+
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { signIn, signInWithGoogle, user } = useAuth()
   const router = useRouter()
+  const [returnPath, setReturnPath] = useState('/translate')
+  useEffect(() => { setReturnPath(currentRedirect('/translate')) }, [])
 
   // Localized texts
   const texts = {
     en: {
-      title: 'Welcome Back',
-      description: 'Sign in to your account to continue translating',
-      email: 'Email',
-      password: 'Password',
-      signIn: 'Sign In',
-      signInWithGoogle: 'Continue with Google',
-      dontHaveAccount: "Don't have an account?",
-      signUp: 'Sign up',
-      signingIn: 'Signing in...',
-      forgotPassword: 'Forgot your password?',
-      resetPassword: 'Reset password'
+      title: tr("Welcome Back"),
+      description: tr("Sign in to your account to continue translating"),
+      email: tr("Email"),
+      password: tr("Password"),
+      signIn: tr("Sign In"),
+      signInWithGoogle: tr("Continue with Google"),
+      dontHaveAccount: tr("Don't have an account?"),
+      signUp: tr("Sign up"),
+      signingIn: tr("Signing in..."),
+      forgotPassword: tr("Forgot your password?"),
+      resetPassword: tr("Reset password")
     },
     cs: {
       title: 'Vítejte zpět',
@@ -82,7 +88,7 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
   useEffect(() => {
     if (user) {
       setIsLoading(false) // Reset loading state when user is authenticated
-      router.push(currentRedirect(locale === 'cs' ? '/cs/dashboard' : '/dashboard'))
+      router.push(localPath(currentRedirect(locale === 'cs' ? '/cs/dashboard' : '/dashboard')))
     }
   }, [user, router, locale])
 
@@ -92,7 +98,7 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
     formState: { errors },
     setValue,
   } = useForm<LoginFormData>({
-    resolver: zodResolver(createLoginSchema(locale)),
+    resolver: zodResolver(createLoginSchema(locale, tr)),
   })
 
   const onSubmit = async (data: LoginFormData) => {
@@ -101,22 +107,22 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
 
     try {
       await signIn(data.email, data.password)
-      router.push(currentRedirect(locale === 'cs' ? '/cs/dashboard' : '/dashboard'))
+      router.push(localPath(currentRedirect(locale === 'cs' ? '/cs/dashboard' : '/dashboard')))
     } catch (error: any) {
       console.error('Login error:', error)
 
       // Handle specific Firebase auth errors
-      let errorMessage = 'Failed to sign in'
+      let errorMessage = tr("Failed to sign in")
       if (error.code === 'auth/user-not-found') {
-        errorMessage = 'No account found with this email. Please register first.'
+        errorMessage = tr("No account found with this email. Please register first.")
       } else if (error.code === 'auth/wrong-password') {
-        errorMessage = 'Incorrect password. Please try again.'
+        errorMessage = tr("Incorrect password. Please try again.")
       } else if (error.code === 'auth/invalid-email') {
-        errorMessage = 'Please enter a valid email address.'
+        errorMessage = tr("Please enter a valid email address.")
       } else if (error.code === 'auth/user-disabled') {
-        errorMessage = 'This account has been disabled. Please contact support.'
+        errorMessage = tr("This account has been disabled. Please contact support.")
       } else if (error.code === 'auth/too-many-requests') {
-        errorMessage = 'Too many failed attempts. Please try again later.'
+        errorMessage = tr("Too many failed attempts. Please try again later.")
       } else if (error.message) {
         errorMessage = error.message
       }
@@ -133,9 +139,9 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
 
     try {
       await signInWithGoogle()
-      router.push(currentRedirect(locale === 'cs' ? '/cs/dashboard' : '/dashboard'))
+      router.push(localPath(currentRedirect(locale === 'cs' ? '/cs/dashboard' : '/dashboard')))
     } catch (error: any) {
-      setError(error.message || 'Failed to sign in with Google')
+      setError(error.message || tr("Failed to sign in with Google"))
       setIsLoading(false)
     }
   }
@@ -147,14 +153,15 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
   }
 
   return (
-    <Card className="w-full max-w-md mx-auto">
+    <Card className="sb-auth-panel w-full max-w-md mx-auto">
       <CardHeader>
-        <CardTitle>{t.title}</CardTitle>
+        <h1>{t.title}</h1>
         <CardDescription>
           {t.description}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
+        <PendingFile />
         {/* Google Sign-in Button */}
         <Button
           type="button"
@@ -177,7 +184,7 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
           </div>
           <div className="relative flex justify-center text-xs uppercase">
             <span className="bg-white px-2 text-gray-500">
-              {locale === 'cs' ? 'Nebo pokračujte s emailem' : 'Or continue with email'}
+              {locale === 'cs' ? 'Nebo pokračujte s emailem' : tr("Or continue with email")}
             </span>
           </div>
         </div>
@@ -198,7 +205,7 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
             <Input
               id="email"
               type="email"
-              placeholder={locale === 'cs' ? 'Zadejte váš email' : 'Enter your email'}
+              placeholder={locale === 'cs' ? 'Zadejte váš email' : tr("Enter your email")}
               {...register('email')}
               disabled={isLoading}
             />
@@ -214,7 +221,7 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
             <Input
               id="password"
               type="password"
-              placeholder={locale === 'cs' ? 'Zadejte heslo' : 'Enter your password'}
+              placeholder={locale === 'cs' ? 'Zadejte heslo' : tr("Enter your password")}
               {...register('password')}
               disabled={isLoading}
             />
@@ -235,21 +242,20 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
 
           <div className="text-center space-y-2">
             <Link
-              href={locale === 'cs' ? '/cs/forgot-password' : '/forgot-password'}
-              className="text-sm text-blue-600 hover:underline"
+              href={localPath(locale === 'cs' ? '/cs/forgot-password' : '/forgot-password')}
+              className="text-sm text-primary hover:underline"
             >
               {t.forgotPassword}
             </Link>
             <p className="text-sm text-gray-600">
               {t.dontHaveAccount}{' '}
-              <Link href={`${locale === 'cs' ? '/cs/register' : '/register'}?redirect=${encodeURIComponent(currentRedirect('/translate'))}`} className="text-blue-600 hover:underline">
+              <Link href={localPath(`${locale === 'cs' ? '/cs/register' : '/register'}?redirect=${encodeURIComponent(returnPath)}`)} className="text-primary hover:underline">
                 {t.signUp}
               </Link>
             </p>
           </div>
         </form>
       </CardContent>
-
 
     </Card>
   )

@@ -1,20 +1,23 @@
+import { serverSite } from '@/i18n/server'
 import Link from 'next/link'
-import { ArrowRight } from 'lucide-react'
+import { Poster } from './poster'
 import type { CatalogSeed } from '@/lib/subtitle-catalog'
 
-export function CatalogCard({ media, locale = 'en', count, language }: { media: CatalogSeed; locale?: 'en' | 'cs'; count?: number; language?: string }) {
-  const prefix = locale === 'cs' ? '/cs' : ''
+export function CatalogCard({ lang, media, locale = 'en', count, language, target }: { lang?: string; media: CatalogSeed; locale?: 'en' | 'cs'; count?: number; language?: string; target?: string }) {
+  const { tr, localPath, uiLocale } = serverSite(lang ?? locale)
+
+  const prefix = uiLocale === 'en' ? '' : '/' + uiLocale
   return (
     <Link prefetch={false}
-      href={`${prefix}/subtitles/${media.type}/${media.slug}`}
-      className="group block rounded-xl border bg-card p-5 transition-all hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      href={localPath(`${prefix}/subtitles/${media.type}/${media.slug}`) + (target ? '?targetLanguage=' + encodeURIComponent(target) : '')}
+      className="sb-catalog-tile"
     >
+      <Poster title={media.title} imdbId={media.imdbId} />
       <article>
-        <div className="flex items-center justify-between gap-3 text-xs uppercase tracking-wide text-muted-foreground mb-3"><span>{media.type === 'movie' ? (locale === 'cs' ? 'Film' : 'Movie') : (locale === 'cs' ? 'Seriál' : 'TV series')}</span><span>{media.year}</span></div>
-        <h3 className="font-bold text-lg mb-2 transition-colors group-hover:text-primary">{media.title}</h3>
-        <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2">{media.description}</p>
-        {typeof count === 'number' && <p className="mt-3 text-sm font-semibold text-primary">{count} {locale === 'cs' ? `titulků v jazyce ${language}` : `${language} subtitles available`}</p>}
-        <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-primary">{locale === 'cs' ? 'Zobrazit titulky' : 'View subtitles'} <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" /></span>
+        <span className="text-sm text-muted-foreground">{media.year} · {media.type === 'movie' ? tr('Movie') : tr('TV series')}</span>
+        <h3 className="mt-1 text-lg font-bold leading-tight tracking-tight"><bdi>{media.title}</bdi></h3>
+        <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{tr(media.description)}</p>
+        {typeof count === 'number' && <p className="mt-2 text-sm font-semibold text-primary">{tr('Subtitles in %1', language)} · {count.toLocaleString(uiLocale)}</p>}
       </article>
     </Link>
   )

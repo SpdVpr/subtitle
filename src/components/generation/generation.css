@@ -1,0 +1,90 @@
+.gen-page{padding-block:30px 60px}
+.gen-hero{position:relative;isolation:isolate;border-radius:22px;overflow:hidden;padding:clamp(34px,5vw,62px) 5% 105px;color:#fff9ed;background:#12243e}
+.gen-hero:before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(8,21,45,.92),rgba(8,21,45,.74) 39%,transparent 73%),linear-gradient(0deg,#0c192daa,transparent 55%),url(/images/platform.webp) 70% center/cover}
+[dir=rtl] .gen-hero:before{transform:scaleX(-1)}
+.gen-label,.gen-safe,.gen-price,.gen-price span,.gen-links,.gen-drop,.gen-example>div,.gen-wave{display:flex;align-items:center}
+.gen-label{font-size:13px;font-weight:750;gap:8px;color:#ffbe97}
+.gen-hero h1{font-size:clamp(42px,5vw,67px);line-height:1.04;letter-spacing:-.05em;max-width:60%;text-wrap:balance;font-weight:820;margin-block:15px}
+.gen-hero p{font-size:clamp(16px,1.55vw,19px);max-width:48%;line-height:1.52}
+.gen-example{position:absolute;inset-inline-end:6%;bottom:105px;width:32%;text-align:center}
+.gen-example span{font-size:clamp(15px,1.6vw,21px);font-weight:680;background:#070e1fdd;padding:5px 12px;border-radius:6px;box-decoration-break:clone;line-height:1.8}
+.gen-example>div{background:#071529da;border:1px solid #ffffff40;border-radius:12px;padding:10px 14px;gap:13px;margin-top:18px;font:14px monospace}
+.gen-wave{flex:1;justify-content:space-between}
+.gen-wave i{width:2px;background:#ff976e;border-radius:2px}
+.gen-wave i:nth-child(n+42){background:#ffffff80}
+.gen-card,.gen-info{width:91%;margin-inline:auto}
+.gen-card{padding:clamp(18px,2.1vw,30px);position:relative;margin-top:-67px;background:var(--sb-paper);border-radius:18px;border:1px solid var(--sb-stroke);box-shadow:0 12px 30px #1220330c}
+.gen-drop{border:1.5px dashed color-mix(in srgb,var(--sb-muted) 50%,transparent);gap:18px;padding:24px;border-radius:12px}
+.gen-drop.gen-over,.gen-file{background:color-mix(in srgb,var(--sb-accent) 9%,transparent)}
+.gen-file{color:var(--sb-accent);display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:13px}
+.gen-card h2,.gen-steps h3{font-size:20px;letter-spacing:-.03em;font-weight:730}
+.gen-card p,.gen-info p,.gen-safe,.gen-price{color:var(--sb-muted);line-height:1.55}
+.gen-card p{font-size:14px}
+.gen-card .sb-quality-cost>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px}
+.gen-card .sb-qualities label{grid-template-rows:auto 1fr auto}
+.gen-card .sb-qualities label:has(input:disabled){cursor:default}
+.gen-quote{margin-block:16px;padding:16px 20px;background:var(--sb-tint);border-radius:13px;font-size:15px}
+.gen-quote dl{display:grid;gap:7px;margin-bottom:9px}
+.gen-quote dl>div{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 12px}
+.gen-quote dd{font-weight:680;font-variant-numeric:tabular-nums}
+.gen-quote dl>div:last-child{border-top:1px solid var(--sb-stroke);padding-top:10px;font-size:17px;font-weight:720}
+.gen-quote p{font-size:13px}
+.gen-card :is(button,a){border-radius:10px;white-space:normal;height:auto;min-height:44px;font-weight:650}
+.gen-auth{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px 24px;border-top:1px solid var(--sb-stroke);margin-top:20px;padding-block:20px 6px}
+.gen-auth-copy{flex:1 1 320px;min-width:0}
+.gen-auth-copy h3{font-size:16px;font-weight:700;line-height:1.4;margin-bottom:4px}
+.gen-auth-actions{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;max-width:100%}
+.gen-auth-actions a{min-width:128px;text-align:center;padding:11px 20px;line-height:1.35}
+.gen-safe{gap:7px;justify-content:center;margin-top:15px;font-size:13px}
+.gen-safe svg,.gen-price svg{flex:none}
+.gen-price,.gen-links{gap:12px 23px;flex-wrap:wrap;justify-content:center;font-size:14px}
+.gen-price{padding-top:20px}
+.gen-price span{gap:7px}
+.gen-price svg,.gen-steps .gen-label{color:var(--sb-accent)}
+.gen-info a{color:var(--sb-accent);font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.gen-info h2{margin-block:48px 23px;font-size:clamp(28px,3vw,36px);font-weight:780;line-height:1.15;letter-spacing:-.045em}
+.gen-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4%}
+.gen-steps h3{margin-block:13px 5px}
+.gen-info p{font-size:16px}
+.gen-faq details{border-top:1px solid var(--sb-stroke)}
+.gen-faq summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-size:17px;font-weight:650;padding-block:18px}
+.gen-faq details[open] svg{transform:rotate(180deg)}
+.gen-faq p{max-width:80ch;padding-bottom:18px}
+.gen-links{padding:22px 12px;border-radius:14px;margin-top:28px;background:var(--sb-tint)}
+@media(max-width:850px){
+  .gen-example{width:35%;inset-inline-end:4%}
+  .gen-example>div{gap:8px;padding:7px}
+  .gen-wave i{width:1px}
+  .gen-hero p{max-width:57%}
+  .gen-drop{flex-wrap:wrap;padding:16px}
+  .gen-drop button{flex-grow:1}
+}
+@media(max-width:700px){
+  .gen-page{padding-block:16px 38px}
+  .gen-hero{padding:28px 21px 65px;border-radius:17px}
+  .gen-hero:before{background:linear-gradient(90deg,#091933cc,#0a1c3555),linear-gradient(0deg,#10213efc 12%,transparent),url(/images/platform-compact.webp) 76% center/cover}
+  .gen-hero h1{font-size:clamp(33px,8.7vw,47px);max-width:100%}
+  .gen-hero p{max-width:100%}
+  .gen-example,.gen-drop .gen-file{display:none}
+  .gen-card{width:94%;margin-top:-42px;padding:13px}
+  .gen-info{width:94%}
+  .gen-drop{display:block;text-align:center;padding:17px 9px}
+  .gen-card h2{font-size:18px}
+  .gen-drop button{width:100%;margin-top:14px}
+  .gen-quote{padding:13px}
+  .gen-quote dl>div{font-size:14px}
+  .gen-quote dd{margin-inline-start:auto}
+  .gen-auth{margin-top:16px;padding-top:16px;gap:12px}
+  .gen-auth-actions{width:100%;gap:8px}
+  .gen-auth-actions a{min-width:0;padding-inline:8px;overflow-wrap:anywhere}
+  .gen-safe{align-items:flex-start;font-size:12px;padding-inline:5px}
+  .gen-safe svg{margin-top:2px}
+  .gen-info h2{margin-block:33px 21px}
+  .gen-steps{grid-template-columns:auto;gap:22px}
+  .gen-steps h3{margin-top:5px}
+  .gen-price,.gen-links{gap:8px 14px}
+  .gen-price{font-size:13px}
+}
+@media(max-width:365px){
+  .gen-auth-actions{grid-auto-flow:row}
+}

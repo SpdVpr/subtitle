@@ -31,7 +31,7 @@ export type UserAnalyticsJob = Pick<
 export type HistoryJob = Pick<
   TranslationJob,
   'id' | 'status' | 'originalFileName' | 'translatedFileName' | 'sourceLanguage'
-  | 'targetLanguage' | 'aiService' | 'createdAt' | 'completedAt' | 'subtitleCount'
+  | 'targetLanguage' | 'targetVariant' | 'aiService' | 'createdAt' | 'completedAt' | 'subtitleCount'
 > & { updatedAt?: TranslationJob['createdAt'] }
 
 // The translated SRT is a blob, not a field. Firestore bills whole documents,
@@ -104,7 +104,7 @@ export class UserService {
       const creditsBalance = options?.creditsBalance ?? 0
       const creditsTotalPurchased = 0
 
-      const userProfile: UserProfile = {
+      const userProfile = {
         uid,
         email,
         displayName: displayName || null,
@@ -123,12 +123,14 @@ export class UserService {
         creditsBalance,
         creditsTotalPurchased,
         freeTranslationUsed: false,
-        registrationTracking: options?.registrationTracking,
+        ...(options?.registrationTracking ? { registrationTracking: options.registrationTracking } : {}),
         preferences: {
           defaultAiService: 'google',
           emailNotifications: true,
           theme: 'system'
         }
+      } satisfies Omit<UserProfile, 'createdAt' | 'updatedAt' | 'usage'> & {
+        createdAt: Date; updatedAt: Date; usage: Omit<UserProfile['usage'], 'resetDate'> & { resetDate: Date }
       }
 
       const db = getAdminDb()
@@ -172,7 +174,7 @@ export class UserService {
       }
 
       const userData = userDoc.data()
-      const currentUsage = userData.usage || {}
+      const currentUsage = userData?.usage || {}
 
       const updatedUsage = {
         ...currentUsage,
@@ -245,12 +247,14 @@ export class UserService {
 
 // Translation Job Operations
 export class TranslationJobService {
-  static async createJob(job: Omit<TranslationJob, 'id' | 'createdAt'>): Promise<string> {
+  static async createJob(job: Omit<TranslationJob, 'id' | 'createdAt'>, reservedId?: string): Promise<string> {
     try {
       const db = getAdminDb()
       const { translatedContent, ...metadata } = job
 
-      const docRef = await db.collection(COLLECTIONS.TRANSLATION_JOBS).add({
+      const jobs = db.collection(COLLECTIONS.TRANSLATION_JOBS)
+      const docRef = reservedId ? jobs.doc(reservedId) : jobs.doc()
+      await docRef.create({
         ...metadata,
         createdAt: new Date()
       })
@@ -373,7 +377,7 @@ export class TranslationJobService {
         .where('userId', '==', userId)
         .orderBy('createdAt', 'desc')
         .limit(limitCount)
-        .select('status', 'originalFileName', 'translatedFileName', 'sourceLanguage', 'targetLanguage', 'aiService', 'createdAt', 'completedAt', 'updatedAt', 'subtitleCount')
+        .select('status', 'originalFileName', 'translatedFileName', 'publicTitle', 'translationModel', 'sourceLanguage', 'targetLanguage', 'targetVariant', 'aiService', 'createdAt', 'completedAt', 'updatedAt', 'subtitleCount')
         .get()
 
       return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as HistoryJob))
@@ -481,8 +485,8 @@ export class TranslationJobService {
         jobs = jobs
           .filter(job => job.completedAt) // Only jobs with completedAt
           .sort((a, b) => {
-            const aTime = a.completedAt?.seconds || a.completedAt?.getTime?.() || 0
-            const bTime = b.completedAt?.seconds || b.completedAt?.getTime?.() || 0
+            const aTime = a.completedAt instanceof Date ? a.completedAt.getTime() : a.completedAt?.toMillis() ?? 0
+            const bTime = b.completedAt instanceof Date ? b.completedAt.getTime() : b.completedAt?.toMillis() ?? 0
             return bTime - aTime // Descending order
           })
           .slice(offset, offset + limitCount)

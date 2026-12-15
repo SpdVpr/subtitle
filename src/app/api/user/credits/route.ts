@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { UserService } from '@/lib/database-admin'
 import { verifyUser } from '@/lib/user-auth-server'
+import { firstFileAvailable } from '@/lib/free-translation-server'
+import { serverTrialDecision } from '@/lib/registration-server'
 
 export async function GET(request: NextRequest) {
   try {
@@ -27,28 +29,18 @@ export async function GET(request: NextRequest) {
       })
     }
 
-    const freeClaimedAt = (user.freeTranslationClaimedAt as any)?.toDate?.() || null
-    const hasActiveFreeClaim = Boolean(
-      user.freeTranslationClaimId &&
-      freeClaimedAt &&
-      Date.now() - freeClaimedAt.getTime() < 15 * 60 * 1000
-    )
-
+    const eligibility=firstFileAvailable(user) ? await serverTrialDecision(userId) : false
     return NextResponse.json({
       success: true,
       credits: user.creditsBalance || 0,
       totalPurchased: user.creditsTotalPurchased || 0,
-      freeTranslationAvailable:
-        !user.freeTranslationUsed &&
-        !hasActiveFreeClaim &&
-        Number(user.usage?.translationsUsed || 0) === 0 &&
-        Number(user.registrationTracking?.suspiciousScore || 0) < 50,
+      freeTranslationAvailable: eligibility===true,
       user: {
         uid: user.uid,
         email: user.email,
         displayName: user.displayName
       }
-    })
+    }, {headers:{'Cache-Control':'private, no-store',...(eligibility===null ? {'X-Registration-Pending':'1'} : {})}})
 
   } catch (error) {
     console.error('❌ Error getting user credits:', error)

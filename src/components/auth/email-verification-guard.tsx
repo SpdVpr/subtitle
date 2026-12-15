@@ -1,4 +1,5 @@
 'use client'
+import { useSite } from '@/i18n/client'
 
 import { useEffect } from 'react'
 import { useRouter } from 'next/navigation'
@@ -22,20 +23,22 @@ export function EmailVerificationGuard({
   redirectTo = '/verify-email',
   locale = 'en'
 }: EmailVerificationGuardProps) {
+  const { tr, localPath } = useSite()
+
   const { user, loading } = useAuth()
   const router = useRouter()
 
   // Localized texts
   const texts = {
     en: {
-      authRequired: 'Authentication Required',
-      pleaseSignIn: 'Please sign in to access this feature',
-      signIn: 'Sign In',
-      emailVerificationRequired: 'Email Verification Required',
-      pleaseVerifyEmail: 'Please verify your email address to access translation features',
-      verifyEmailAddress: 'Verify Email Address',
-      verificationEmailSent: 'Verification email sent to:',
-      needVerification: 'You need to verify your email address before you can start translating subtitles. This helps us prevent spam and protect your account.'
+      authRequired: tr("Authentication Required"),
+      pleaseSignIn: tr("Please sign in to access this feature"),
+      signIn: tr("Sign In"),
+      emailVerificationRequired: tr("Email Verification Required"),
+      pleaseVerifyEmail: tr("Please verify your email address to access translation features"),
+      verifyEmailAddress: tr("Verify Email Address"),
+      verificationEmailSent: tr("Verification email sent to:"),
+      needVerification: tr("You need to verify your email address before you can start translating subtitles. This helps us prevent spam and protect your account.")
     },
     cs: {
       authRequired: 'Vyžaduje Přihlášení',
@@ -54,7 +57,7 @@ export function EmailVerificationGuard({
   useEffect(() => {
     // Redirect to login if not authenticated
     if (!loading && !user) {
-      router.push(locale === 'cs' ? '/cs/login' : '/login')
+      router.push(localPath(locale === 'cs' ? '/cs/login' : '/login'))
       return
     }
 
@@ -71,7 +74,7 @@ export function EmailVerificationGuard({
       <div className="flex items-center justify-center min-h-[400px]">
         <div className="text-center">
           <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4" />
-          <p className="text-muted-foreground">Loading...</p>
+          <p className="text-muted-foreground">{tr("Loading...")}</p>
         </div>
       </div>
     )
@@ -90,8 +93,8 @@ export function EmailVerificationGuard({
           </CardHeader>
           <CardContent>
             <Button asChild className="w-full">
-              <Link href={locale === 'cs' ? '/cs/login' : '/login'}>
-                {locale === 'cs' ? 'Přihlásit se' : 'Sign In'}
+              <Link href={localPath(locale === 'cs' ? '/cs/login' : '/login')}>
+                {locale === 'cs' ? 'Přihlásit se' : tr("Sign In")}
               </Link>
             </Button>
           </CardContent>
@@ -124,7 +127,7 @@ export function EmailVerificationGuard({
             
             <div className="space-y-2">
               <Button asChild className="w-full">
-                <Link href={locale === 'cs' ? '/cs/verify-email' : '/verify-email'}>
+                <Link href={localPath(locale === 'cs' ? '/cs/verify-email' : '/verify-email')}>
                   {t.verifyEmailAddress}
                 </Link>
               </Button>

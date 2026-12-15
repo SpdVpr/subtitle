@@ -1,5 +1,5 @@
 'use client'
-
+import { useSite } from '@/i18n/client'
 
 import { authFetch } from '@/lib/auth-fetch'
 import { useState, useEffect } from 'react'
@@ -8,8 +8,11 @@ import { TranslationJob } from '@/types/database'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Download, Clock, FileText, Globe, Loader2, RefreshCw } from 'lucide-react'
+import { Download, Clock, FileText, Globe, Loader2, RefreshCw, Star } from 'lucide-react'
+import { ResultRating } from '@/components/feedback/result-rating'
 import { formatDistanceToNow } from 'date-fns'
+
+type HistoryItem = Omit<TranslationJob, 'createdAt' | 'completedAt'> & { createdAt: string | null; completedAt: string | null }
 
 interface TranslationHistoryProps {
   className?: string
@@ -17,11 +20,14 @@ interface TranslationHistoryProps {
 }
 
 export function TranslationHistory({ className, showHeader = true }: TranslationHistoryProps) {
+  const { tr } = useSite()
+
   const { user } = useAuth()
-  const [jobs, setJobs] = useState<TranslationJob[]>([])
+  const [jobs, setJobs] = useState<HistoryItem[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [downloadingJobs, setDownloadingJobs] = useState<Set<string>>(new Set())
+  const [ratingJob,setRatingJob]=useState<string>()
 
   const loadTranslationHistory = async () => {
     if (!user) return
@@ -43,7 +49,7 @@ export function TranslationHistory({ className, showHeader = true }: Translation
       console.log('✅ Loaded', data.jobs?.length || 0, 'translation jobs')
     } catch (err) {
       console.error('Failed to load translation history:', err)
-      setError('Failed to load translation history')
+      setError(tr("Failed to load translation history"))
     } finally {
       setLoading(false)
     }
@@ -53,7 +59,7 @@ export function TranslationHistory({ className, showHeader = true }: Translation
     loadTranslationHistory()
   }, [user])
 
-  const handleDownload = async (job: TranslationJob) => {
+  const handleDownload = async (job: HistoryItem) => {
     if (!job.translatedFileName || !user) return
 
     setDownloadingJobs(prev => new Set(prev).add(job.id))
@@ -94,7 +100,7 @@ export function TranslationHistory({ className, showHeader = true }: Translation
       console.log('✅ Download completed successfully')
     } catch (err) {
       console.error('Download failed:', err)
-      alert(`Download failed: ${err instanceof Error ? err.message : 'Unknown error'}`)
+      alert(tr("Download failed: %1", err instanceof Error ? err.message : 'Unknown error'))
     } finally {
       setDownloadingJobs(prev => {
         const newSet = new Set(prev)
@@ -142,7 +148,7 @@ export function TranslationHistory({ className, showHeader = true }: Translation
     const content = (
       <div className="flex items-center justify-center py-8">
         <Loader2 className="h-6 w-6 animate-spin" />
-        <span className="ml-2">Loading history...</span>
+        <span className="ml-2">{tr("Loading history...")}</span>
       </div>
     )
 
@@ -155,10 +161,10 @@ export function TranslationHistory({ className, showHeader = true }: Translation
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
             <Clock className="h-5 w-5" />
-            <span>Translation History</span>
+            <span>{tr("Translation History")}</span>
           </CardTitle>
           <CardDescription>
-            Your recent subtitle translations
+            {tr("Your recent subtitle translations")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -174,7 +180,7 @@ export function TranslationHistory({ className, showHeader = true }: Translation
         <p className="text-red-600 dark:text-red-400 mb-4">{error}</p>
         <Button onClick={loadTranslationHistory} variant="outline">
           <RefreshCw className="h-4 w-4 mr-2" />
-          Try Again
+          {tr("Try Again")}
         </Button>
       </div>
     )
@@ -188,10 +194,10 @@ export function TranslationHistory({ className, showHeader = true }: Translation
         <CardHeader>
           <CardTitle className="flex items-center space-x-2">
             <Clock className="h-5 w-5" />
-            <span>Translation History</span>
+            <span>{tr("Translation History")}</span>
           </CardTitle>
           <CardDescription>
-            Your recent subtitle translations
+            {tr("Your recent subtitle translations")}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -206,9 +212,9 @@ export function TranslationHistory({ className, showHeader = true }: Translation
       {jobs.length === 0 ? (
           <div className="text-center py-8">
             <FileText className="h-12 w-12 text-gray-400 dark:text-muted-foreground mx-auto mb-4" />
-            <p className="text-gray-600 dark:text-muted-foreground mb-2">No translations yet</p>
+            <p className="text-gray-600 dark:text-muted-foreground mb-2">{tr("No translations yet")}</p>
             <p className="text-sm text-gray-500 dark:text-muted-foreground">
-              Your completed translations will appear here
+              {tr("Your completed translations will appear here")}
             </p>
           </div>
         ) : (
@@ -216,26 +222,31 @@ export function TranslationHistory({ className, showHeader = true }: Translation
             {jobs.map((job) => (
               <div
                 key={job.id}
-                className="flex items-center justify-between p-4 border rounded-lg hover:bg-gray-50 dark:hover:bg-card transition-colors"
+                className="flex flex-wrap items-center justify-between gap-2 p-2 sm:p-4 border rounded-lg hover:bg-gray-50 dark:hover:bg-card transition-colors"
               >
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center space-x-2 mb-1">
-                    <h4 className="font-medium text-sm truncate">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <h4 className="font-medium text-sm [overflow-wrap:anywhere] sm:truncate">
                       {job.originalFileName}
                     </h4>
                     <Badge variant={job.status === 'completed' ? 'default' : 'secondary'}>
                       {job.status}
                     </Badge>
+                    {job.status==='completed' && <button type="button" aria-expanded={job.id===ratingJob}
+                      className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium hover:underline"
+                      onClick={()=>setRatingJob(previous=>previous===job.id?undefined:job.id)}>
+                      <Star size={15} className="text-amber-600"/>{tr('Rate subtitles')}
+                    </button>}
                   </div>
-                  <div className="flex items-center space-x-4 text-xs text-gray-500 dark:text-muted-foreground">
+                  <div className="flex flex-wrap items-center gap-2 sm:gap-4 text-xs text-gray-500 dark:text-muted-foreground">
                     <span className="flex items-center space-x-1">
                       <Globe className="h-3 w-3" />
                       <span>
-                        {getLanguageName(job.sourceLanguage)} → {getLanguageName(job.targetLanguage)}
+                        {getLanguageName(job.sourceLanguage)} → {job.targetVariant || getLanguageName(job.targetLanguage)}
                       </span>
                     </span>
                     <span>
-                      {job.subtitleCount} subtitles
+                      {job.subtitleCount} {tr("subtitles")}
                     </span>
                     <span>
                       {job.createdAt && formatDistanceToNow(new Date(job.createdAt), { addSuffix: true })}
@@ -246,6 +257,8 @@ export function TranslationHistory({ className, showHeader = true }: Translation
                   {job.status === 'completed' && job.translatedFileName && (
                     <Button
                       onClick={() => handleDownload(job)}
+                      aria-label={(tr("Download") + ' ') + job.translatedFileName}
+                      className="h-11 w-11 shrink-0"
                       disabled={downloadingJobs.has(job.id)}
                       size="sm"
                       variant="outline"
@@ -258,6 +271,9 @@ export function TranslationHistory({ className, showHeader = true }: Translation
                     </Button>
                   )}
                 </div>
+                {job.status==='completed' && ratingJob===job.id && <div className="basis-full min-w-0">
+                  <ResultRating source="translation" job={job.id} revisit onClose={()=>setRatingJob(undefined)}/>
+                </div>}
               </div>
             ))}
           </div>
@@ -276,10 +292,10 @@ export function TranslationHistory({ className, showHeader = true }: Translation
           <div>
             <CardTitle className="flex items-center space-x-2">
               <Clock className="h-5 w-5" />
-              <span>Translation History</span>
+              <span>{tr("Translation History")}</span>
             </CardTitle>
             <CardDescription>
-              Your recent subtitle translations
+              {tr("Your recent subtitle translations")}
             </CardDescription>
           </div>
           <Button onClick={loadTranslationHistory} variant="outline" size="sm">

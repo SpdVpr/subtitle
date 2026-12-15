@@ -4,31 +4,30 @@ import { useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { Header } from './header'
 import { Footer } from './footer'
-import { FloatingFeedbackButton } from '@/components/ui/floating-feedback-button'
+import { additionalLocales, direction, languageTag, pathLocale } from '@/i18n/site'
+import { LanguageSuggestion } from '@/components/ui/language-switcher'
 
 interface LocaleAwareLayoutProps {
   children: React.ReactNode
+  translated?: boolean
 }
 
-export function LocaleAwareLayout({ children }: LocaleAwareLayoutProps) {
+export function LocaleAwareLayout({ children, translated = false }: LocaleAwareLayoutProps) {
   const pathname = usePathname()
-  
-  // Detect if we're on Czech pages
-  const isCzech = pathname.startsWith('/cs')
-  const locale = isCzech ? 'cs' : 'en'
-
-  // The root layout is shared by both languages, so keep <html lang> in sync
-  // with the route for assistive tech and language-aware browser features.
+  const locale = pathLocale(pathname)
   useEffect(() => {
-    document.documentElement.lang = locale
+    document.documentElement.lang = languageTag(locale)
+    document.documentElement.dir = direction(locale)
   }, [locale])
 
+  // The translated layout supplies its own server-loaded dictionary and chrome.
+  if (!translated && (locale === 'cs' || additionalLocales.includes(locale))) return children
   return (
-    <div className="relative flex min-h-screen flex-col bg-background">
+    <div lang={languageTag(locale)} dir={direction(locale)} className="relative flex min-h-screen flex-col bg-background">
       <Header />
+      <LanguageSuggestion />
       <main className="flex-1 bg-background">{children}</main>
-      <Footer locale={locale} />
-      <FloatingFeedbackButton />
+      <Footer locale={locale === 'cs' ? 'cs' : 'en'} />
     </div>
   )
 }

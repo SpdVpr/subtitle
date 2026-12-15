@@ -1,3 +1,6 @@
+import { openSeries } from '@/lib/series-store'
+import { measureTranslation } from '@/lib/ai-usage-server'
+import { targetVariantFor } from '@/lib/translation-variants'
 import { NextRequest, NextResponse } from 'next/server'
 import { PremiumTranslationService } from '@/lib/premium-translation-service'
 import { verifyUser } from '@/lib/user-auth-server'
@@ -17,7 +20,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Email verification required.', code: 'EMAIL_NOT_VERIFIED' }, { status: 403 })
     }
 
-    const { text, sourceLanguage, targetLanguage, context } = await request.json()
+    const { text, sourceLanguage, targetLanguage, targetVariant, context, seriesTitle, seriesId } = await request.json()
 
     if (
       typeof text !== 'string' || !text.trim() ||
@@ -37,18 +40,28 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Subtitle text is too long.' }, { status: 400 })
     }
 
+    const choice = targetVariantFor(targetLanguage, targetVariant)
+    if (targetVariant && !choice) return NextResponse.json({ error: 'Invalid language variant.' }, { status: 400 })
+
     if (!isLlmConfigured()) {
       return NextResponse.json({ error: 'Translation service is not configured.' }, { status: 500 })
     }
 
-    const translator = new PremiumTranslationService('standard')
+    const operation = measureTranslation('editor')
+    const translator = new PremiumTranslationService('standard', operation.meter)
+    const nearby = typeof context === 'string' ? context.slice(0, MAX_CONTEXT_LENGTH) : undefined
+    const series = typeof seriesTitle === 'string' && seriesTitle.length <= 255
+      ? await openSeries(authUser.uid, seriesTitle, choice || targetLanguage, seriesId, true,
+        [{ text }, { text: nearby || '' }], true)
+      : undefined
     const translatedText = await translator.translateText(
       text,
       sourceLanguage,
-      targetLanguage,
-      typeof context === 'string' ? context.slice(0, MAX_CONTEXT_LENGTH) : undefined
+      choice || targetLanguage,
+      nearby, series?.notes
     )
 
+    operation.completed = true
     return NextResponse.json({
       translatedText,
       originalText: text,

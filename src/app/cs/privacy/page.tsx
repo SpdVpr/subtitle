@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { ArrowLeft, Shield, Eye, Lock, Database, Globe, Mail, Trash2 } from "lucide-react"
 
 export default function CzechPrivacyPage() {
-  const lastUpdated = "25. prosince 2024"
+  const lastUpdated = "15. prosince 2026"
 
   return (
     <div className="min-h-screen bg-background">
@@ -30,6 +30,14 @@ export default function CzechPrivacyPage() {
         </div>
 
         {/* Introduction */}
+        <Card className="mb-8">
+          <CardHeader><CardTitle>Registrace a hodnocení</CardTitle></CardHeader>
+          <CardContent>Pro ochranu před opakovaným využíváním prvního souboru zdarma porovnáváme registrační e-mail, IP adresu a otisk prohlížeče. U rychlého hodnocení ukládáme službu, jazyk, typ zařízení a případný důvod. Komentář k hodnocení propojíme s účtem jen na vaši žádost o odpověď.</CardContent>
+        </Card>
+        <Card className="mb-8">
+          <CardHeader><CardTitle>Přepis zvuku</CardTitle></CardHeader>
+          <CardContent>Prohlížeč oddělí zvolenou zvukovou stopu. SubtitleBot posílá krátké zvukové úseky službě DeepInfra a zvuk neukládá. Přepis uchováváme pro opakované pokusy 24 hodin a mažeme při nejbližším následujícím denním úklidu.</CardContent>
+        </Card>
         <Card className="mb-8">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -156,6 +164,7 @@ export default function CzechPrivacyPage() {
               otiskem, který se každý den mění, takže vás nelze sledovat napříč dny. U přihlášených uživatelů je událost spojena
               s účtem. Data mažeme po 13 měsících a vidí je jen správce webu.
             </p>
+            <p>Pro měření výsledků hledání, registrací a nákupů používáme náhodný kód pro každé hledání. Dotazy filtrujeme a opakované výrazy zobrazujeme od tří výskytů. Záznamy hledání označujeme ke smazání po 14 dnech. Po přímém načtení titulků lze v téže kartě po dobu 30 minut přiřadit registraci nebo zahájení platby.</p>
           </CardContent>
         </Card>
 

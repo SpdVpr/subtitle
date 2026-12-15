@@ -13,7 +13,7 @@
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore'
 import { getAdminDb } from '@/lib/firebase-admin'
 import {
-  activityOf, aggregateDay, langOfPath, mergeDays, pageTemplate, pragueDay, pragueDayStart, shiftDay,
+  activityOf, presenceEvent, aggregateDay, langOfPath, mergeDays, pageTemplate, pragueDay, pragueDayStart, shiftDay,
   type DbDay, type EventRow, type IncomingEvent, type PresenceRow, type TrafficDay,
 } from './core'
 
@@ -24,6 +24,10 @@ export const DAILY = 'traffic_daily'
 const DAY_MS = 86_400_000
 const EVENT_TTL_DAYS = 400
 const PRESENCE_TTL_DAYS = 14
+const OS_EVENTS = new Set([
+  'os_target_open','os_target_pick','os_target_dismiss','source_import','import_ready','import_reused','import_failed','import_quota','translation_start',
+  'translation_done','translation_fail','os_episode_start','batch_file_done','batch_file_fail',
+])
 /** Gaps up to this long between two signs of life count as time on the site. */
 const ACTIVE_GAP_MS = 120_000
 /** A visit restarts after this long without a sign of life. */
@@ -51,7 +55,8 @@ export async function recordBatch(input: BatchInput): Promise<void> {
   const day = pragueDay(now)
   const stored = input.events.filter((event) => event.type !== 'ping')
   const pageViews = stored.filter((event) => event.type === 'page_view')
-  const last = input.events[input.events.length - 1]
+  const current = presenceEvent(input.events)
+  const last = current ?? input.events[input.events.length - 1]
   const firstRef = input.events.find((event) => event.refHost)?.refHost ?? null
   const firstUtm = input.events.find((event) => event.utm)?.utm ?? null
   const { activity, detail } = activityOf(last.path, input.clientActivity, input.clientDetail)
@@ -105,9 +110,7 @@ export async function recordBatch(input: BatchInput): Promise<void> {
       visits: FieldValue.increment(newVisit ? 1 : 0),
       pages: FieldValue.increment(pageViews.length),
       events: FieldValue.increment(stored.length),
-      path: last.path ?? prev.path ?? null,
-      activity,
-      detail,
+      ...(current ? { path: current.path ?? prev.path ?? null, activity, detail } : {}),
       mins,
     })
   })
@@ -119,9 +122,12 @@ export async function recordBatch(input: BatchInput): Promise<void> {
   const batch = db.batch()
   const lang = langOfPath(last.path)
   const expireAt = new Date(nowMs + EVENT_TTL_DAYS * DAY_MS)
-  for (const event of stored) {
+  for (const [sequence, event] of stored.entries()) {
     batch.set(db.collection(EVENTS).doc(), {
       ts: now,
+      ...((event.type === 'search' && event.props.source === 'opensubtitles' && Number(event.props.displayed ?? event.props.results) > 0) ||
+        OS_EVENTS.has(event.type) && typeof event.props.os === 'string' && /^[a-f0-9]{16}$/.test(event.props.os) ? { osAt: now } : {}),
+      sequence,
       day,
       visitor: input.visitor,
       uid: input.userId,
@@ -212,7 +218,7 @@ export async function computeDay(day: string, final: boolean): Promise<TrafficDa
   const start = pragueDayStart(day)
   const end = pragueDayStart(shiftDay(day, 1))
   const [events, presence, counts] = await Promise.all([
-    db.collection(EVENTS).where('day', '==', day).select('visitor', 'type', 'path', 'props', 'ts').get(),
+    db.collection(EVENTS).where('day', '==', day).select('visitor', 'type', 'path', 'props', 'ts', 'sequence', 'device').get(),
     db.collection(PRESENCE).where('day', '==', day)
       .select('visitor', 'uid', 'device', 'country', 'blang', 'landing', 'ref', 'utm', 'active', 'visits').get(),
     dbDay(db, start, end),
@@ -224,6 +230,7 @@ export async function computeDay(day: string, final: boolean): Promise<TrafficDa
       type: String(data.type ?? ''),
       path: typeof data.path === 'string' ? data.path : null,
       ts: toDate(data.ts)?.getTime() ?? start.getTime(),
+      sequence: data.sequence ?? 0, device: data.device ?? null,
       props: data.props && typeof data.props === 'object' ? data.props : {},
     }
   })

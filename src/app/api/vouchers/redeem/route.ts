@@ -49,13 +49,12 @@ export async function POST(req: NextRequest) {
 
     // Get voucher document
     const voucherDoc = await db.collection('vouchers').doc(cleanCode).get()
-    if (!voucherDoc.exists) {
+    const voucherData = voucherDoc.data()
+    if (!voucherData) {
       return NextResponse.json({
         error: 'Invalid voucher code'
       }, { status: 404 })
     }
-    const voucherData = voucherDoc.data()
-
     // Check voucher validity
     if (!voucherData.isActive) {
       return NextResponse.json({ 
