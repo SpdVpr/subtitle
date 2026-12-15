@@ -18,6 +18,7 @@ import type { GeneratedTranslation } from '@/lib/generated-translation'
 import type { LocalMedia } from '@/lib/generation-media'
 import { purchaseChannel, storeDraft } from '@/lib/credit-purchase'
 import { track } from '@/lib/traffic/client'
+import { videoTracker } from '@/lib/traffic/generation-client'
 import { Button } from '@/components/ui/button'
 import { ResultRating } from '@/components/feedback/result-rating'
 
@@ -29,6 +30,7 @@ export function Generator() {
   const {tr, localPath, uiLocale} = useSite()
   const {user, loading} = useAuth()
   const uid = user?.uid
+  const [metrics] = useState(()=>videoTracker(track))
   const picker = useRef<HTMLInputElement>(null)
   const active = useRef<AbortController | null>(null)
   const media = useRef<LocalMedia | null>(null)
@@ -160,6 +162,8 @@ export function Generator() {
     if (stage) return
     resetResult()
     if (id===undefined) {
+      if (file) metrics.select(file.name)
+      else metrics.remove()
       setTitle(file ? recordingTitle(file.name) : '')
       media.current?.close()
       media.current=null
@@ -173,11 +177,13 @@ export function Generator() {
       const chosen = id ?? current.audio.find(t=>t.supported)!.id
       const duration = await current.duration(chosen)
       setSelected({media:current,file,id:chosen,duration})
-      track('generation_ready',{minutes:Math.ceil(duration/60)})
+      const codec=current.audio.find(t=>t.id===chosen)?.codec || ''
+      metrics.event('generation_ready',{minutes:Math.ceil(duration/60),
+        codec:/^(aac|ac3|eac3|mp3|opus|vorbis|flac|pcm)$/.test(codec)?codec:'other'})
     } catch (e) {
       const code=e instanceof Error ? e.message : ''
       setError(errors[code] || errors.audio)
-      track('generation_error',{reason:code==='track'?'track':'format'})
+      metrics.event('generation_error',{step:'reading',reason:['track','duration','codec'].includes(code)?code:'format'})
     } finally {setStage('')}
   }
   async function run(sample:boolean) {
@@ -192,10 +198,22 @@ export function Generator() {
     const work=sample ? plan(selected.duration,true) : clips
     const ready=sample ? [] : [...parts]
     if (!sample) {setRetry(false);setFirstRun(free)}
-    track(sample?'generation_preview':'generation_start',{free:!sample && free,...(targetLanguage ? {model,to:targetLanguage} : {})})
+    const mode=sample?'preview':free?'free':'paid'
+    const started=performance.now()
+    const elapsed=()=>Math.round((performance.now()-started)/1000)
+    let phase='encoding'
+    let part=ready.length
+    const context=()=>({mode,step:phase,part,parts:work.length,sec:elapsed()})
+    if (ready.length<work.length) {
+      metrics.event(sample?'generation_preview':'generation_start',{mode,free:!sample && free,retry:retry || ready.length>0,
+        minutes,parts:work.length,...(targetLanguage ? {model,to:targetLanguage} : {})})
+    }
     try {
       for (let i=ready.length;i<work.length;i++) {
         const clip=work[i]
+        part=i+1
+        phase='encoding'
+        if (i===parts.length || sample) metrics.step(phase,context())
         setStage('encoding')
         setProgress(Math.floor(100*i/work.length))
         let bytes:ArrayBuffer
@@ -203,8 +221,10 @@ export function Generator() {
           bytes=await selected.media.encode(selected.id,clip,signal,value=>{
             setProgress(Math.floor(100*(i+.35*value)/work.length))
           })
-        } catch {throw Error('audio')}
+        } catch (e) {throw Error(e instanceof Error && e.message==='codec'?'codec':'audio')}
         signal.throwIfAborted()
+        phase='transcribing'
+        if (i===parts.length || sample) metrics.step(phase,context())
         setStage('transcribing')
         // Keep the first detected speech language across cuts and retries.
         // A later clip can start with music or a voice in another language.
@@ -216,7 +236,7 @@ export function Generator() {
             ...(!sample && free && i>0 ? {'x-video':videoKey.current} : {}),
             ...(language ? {'x-audio-language':language} : {})},
         })
-        const result = await response.json()
+        const result = await response.json().catch(()=>{throw Error('provider')})
         signal.throwIfAborted()
         if (!response.ok || !Array.isArray(result.cues)) throw Error(result.error || 'provider')
         if (!sample && free) videoKey.current=result.key
@@ -227,17 +247,24 @@ export function Generator() {
           setSpent(n=>n+result.charged)
           setBalance(n=>n===undefined ? n : Math.max(0,n-result.charged))
         }
-        if (stop.current && ready.length<work.length) return
+        if (stop.current && ready.length<work.length) {
+          metrics.event('generation_stop',context())
+          return
+        }
       }
       const speech=ready.some(part=>part.cues.length)
-      track(sample?'generation_sample_done':'generation_done',{speech,free:!sample && free})
+      const language=ready.find(part=>part.language)?.language || 'auto'
+      if (sample || parts.length<work.length) {
+        metrics.event(sample?'generation_sample_done':'generation_done',{...context(),speech,free:!sample && free,
+          detected:language,to:sample?undefined:target})
+      }
       if (!sample && speech && target && !stop.current) {
-        const language=ready.find(part=>part.language)?.language || 'auto'
         if (language===target) return
         const original=ready.flatMap(part=>part.cues)
+        phase='translating'
         setStage('translating')
         setProgress(0)
-        track('generation_translate',{to:target,model,automatic:true})
+        metrics.event('generation_translate',{to:target,model,automatic:true,mode})
         const {translateGenerated}=await import('@/lib/generated-translation')
         const translatedFile=await translateGenerated({
           uid,source:language,target,limit,count:original.length,text:toSrt(original),signal,progress:setProgress,
@@ -246,7 +273,9 @@ export function Generator() {
         signal.throwIfAborted()
         setTranslated(translatedFile)
         setSpent(n=>n+translatedFile.charged)
-        track('generation_translated',{to:target,model,credits:translatedFile.charged})
+        metrics.event('generation_translated',{to:target,model,mode,credits:translatedFile.charged})
+      } else if (stop.current && !sample && speech && target && target!==language) {
+        metrics.event('generation_stop',{...context(),step:'translating'})
       }
     } catch(e) {
       if (!signal.aborted) {
@@ -260,8 +289,9 @@ export function Generator() {
         if (code==='unconfirmed') setUncertain(true)
         if (code==='offline') setAvailable(false)
         else setError(errors[code] || tr('Transcription interrupted. Try again to continue.'))
-        track('generation_error',{reason:Object.hasOwn(errors,code)?code:'provider'})
-      }
+        metrics.event('generation_error',{...context(),reason:Object.hasOwn(errors,code)?code:
+          e instanceof TypeError?'network':phase==='translating'?'translation':'provider'})
+      } else metrics.event('generation_stop',context())
     } finally {
       active.current=null
       setStage('');setStopping(false)
@@ -272,20 +302,33 @@ export function Generator() {
     const link=document.createElement('a')
     link.href=url;link.download=result ? translatedName(name,result.target,result.variant) : name;link.click()
     setTimeout(()=>URL.revokeObjectURL(url),30000)
-    track('generation_download',{complete,translated:!!result})
+    metrics.event('generation_download',{complete,sample:!parts.length,translated:!!result})
   }
   function translate() {
     try {
       const selection=crypto.randomUUID()
       storeDraft(sessionStorage,JSON.stringify({name,content:toSrt(cues),selection,owner:uid,sourceLanguage,targetLanguage,
         translationModel:model,targetVariant,seriesEnabled:!!seriesRef(title.trim()),publicTitle:title.trim() || undefined}))
-      track('generation_translate',{model})
+      metrics.event('generation_translate',{model,automatic:false})
       location.assign(localPath('/translate?from=generator&selection='+selection))
-    } catch {setError(errors.storage)}
+    } catch {
+      metrics.event('generation_error',{step:'download',reason:'storage'})
+      setError(errors.storage)
+    }
   }
   const auth = '?redirect='+encodeURIComponent(localPath(generationPath(target)))
   const insufficient = balance !== undefined && balance < maximum
   const unavailable = !!targetLanguage && canTranslate===false
+  useEffect(()=>{
+    if (loading || busy || complete || stage || available===undefined) return
+    if (available===false) return metrics.gate('offline')
+    if (!selected) return
+    if (unavailable) return metrics.gate('translator_offline')
+    if (!signedIn) return metrics.gate(user?'verify':'signin')
+    if (balanceFailed) return metrics.gate('balance')
+    if (balance===undefined) return
+    metrics.gate(insufficient?'credits':'quote',{mode:free?'free':'paid',credits:maximum})
+  },[metrics,selected,loading,busy,complete,stage,available,unavailable,signedIn,user,balanceFailed,balance,insufficient,maximum,free])
   return <section className="gen-card" aria-label={tr('Generate subtitles')} id="generator">
     {!selected && available && !loading && (free || !user) && <p className="mb-4 text-center font-semibold">
       {tr('One free file per new account. Translate your subtitles or generate them from a video, including translation.')}
@@ -323,7 +366,7 @@ export function Generator() {
       </label>}
       <label className="grid min-w-0 gap-1 font-medium">{tr('Subtitle language')}
         <select className="border rounded-lg bg-background p-2 min-h-11 w-full" value={target} disabled={!!stage || complete}
-          onChange={event=>{setOutput(event.target.value); setVariant('')}}>
+          onChange={event=>{metrics.step('language',{to:event.target.value});setOutput(event.target.value); setVariant('')}}>
           <option value="">{tr('Original audio language')}</option>
           {SUPPORTED_LANGUAGES.map(l=><option key={l.code} value={l.code}>{languageName(l.code,uiLocale,l.name)} · {l.nativeName}</option>)}
         </select>
@@ -341,7 +384,7 @@ export function Generator() {
         </div>
         <fieldset className="min-w-0">
           <legend className="mb-2 text-base font-bold">{tr('Translation quality')}</legend>
-          <QualityChoice value={model} onChange={setModel} translationLimit={quote} disabled={!!stage}/>
+          <QualityChoice value={model} onChange={next=>{metrics.step('quality',{model:next});setModel(next)}} translationLimit={quote} disabled={!!stage}/>
         </fieldset>
         <section className="gen-quote" aria-live="polite">
           <dl>
@@ -376,12 +419,13 @@ export function Generator() {
           </div>
           <div className="gen-auth-actions">
             <Button asChild>
-              <a href={localPath((user ? '/verify-email' : '/login')+auth)} target="_blank" rel="noopener">
+              <a href={localPath((user ? '/verify-email' : '/login')+auth)} target="_blank" rel="noopener"
+                onClick={()=>metrics.step(user?'verify_click':'login')}>
                 {user ? tr('Verify Email') : tr('Sign In')}
               </a>
             </Button>
             {!user && <Button asChild variant="outline">
-              <a target="_blank" rel="noopener" href={localPath('/register'+auth)}>{tr('Sign Up')}</a>
+              <a target="_blank" rel="noopener" href={localPath('/register'+auth)} onClick={()=>metrics.step('register')}>{tr('Sign Up')}</a>
             </Button>}
           </div>
         </div> : <>
@@ -392,7 +436,7 @@ export function Generator() {
           <div className="flex flex-wrap gap-3 mt-4">
             {!parts.length && !preview && <Button variant="outline" disabled={!!stage} onClick={()=>void run(true)}>{tr('Free 1-minute preview')}</Button>}
             {insufficient && !unavailable && <Button asChild><a href={localPath('/buy-credits')} target="_blank" rel="noopener"
-              onClick={()=>track('generation_store')}>{tr('Buy Credits')}</a></Button>}
+              onClick={()=>metrics.event('generation_store')}>{tr('Buy Credits')}</a></Button>}
             {balanceFailed && <Button variant="outline" onClick={()=>setRefreshKey(n=>n+1)}>{tr('Retry')}</Button>}
             {(!insufficient || retry) && <Button disabled={!!stage || balance===undefined || (!!targetLanguage && !canTranslate)} onClick={()=>void run(false)}>
               {parts.length || retry ? tr('Continue') : targetLanguage ? tr('Transcribe and translate') : tr('Generate subtitles')}{targetLanguage && ' · '+modelName} · {free ? credits(0) : tr('Up to %1',credits(maximum))}
@@ -425,6 +469,7 @@ export function Generator() {
             {uncertain && <a className="underline" href={localPath('/dashboard')} target="_blank" rel="noopener">{tr('Translation History')}</a>}
           </div>
           {(complete || !parts.length) && <ResultRating key={complete?'full':'sample'}
+            onRate={stars=>metrics.event('generation_rating',{stars,sample:!complete,translated:!!translated})}
             source={translated ? 'video-translation' : complete ? 'transcription' : 'preview'}
             job={translated?.jobId} target={translated?.target || detected} model={translated?.model}/>}
         </> : <p>{free && parts.length>0 && !complete ? tr('Keep this tab open. Your free SRT will be ready when all parts finish.') : tr('No speech detected.')}</p>}

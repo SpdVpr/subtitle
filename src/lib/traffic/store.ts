@@ -12,6 +12,7 @@
  */
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore'
 import { getAdminDb } from '@/lib/firebase-admin'
+import { audioDebits, generationReport } from './generation'
 import {
   activityOf, presenceEvent, aggregateDay, langOfPath, mergeDays, pageTemplate, pragueDay, pragueDayStart, shiftDay,
   type DbDay, type EventRow, type IncomingEvent, type PresenceRow, type TrafficDay,
@@ -217,11 +218,15 @@ export async function computeDay(day: string, final: boolean): Promise<TrafficDa
   const db = getAdminDb()
   const start = pragueDayStart(day)
   const end = pragueDayStart(shiftDay(day, 1))
-  const [events, presence, counts] = await Promise.all([
+  const [events, presence, counts, debits] = await Promise.all([
     db.collection(EVENTS).where('day', '==', day).select('visitor', 'type', 'path', 'props', 'ts', 'sequence', 'device').get(),
     db.collection(PRESENCE).where('day', '==', day)
       .select('visitor', 'uid', 'device', 'country', 'blang', 'landing', 'ref', 'utm', 'active', 'visits').get(),
     dbDay(db, start, end),
+    db.collection('credit_transactions').where('createdAt','>=',start).where('createdAt','<',end)
+      .select('type','description','credits','userId').get()
+      .then(snap=>audioDebits(snap.docs.map(d=>d.data())))
+      .catch(()=>undefined),
   ])
   const eventRows: EventRow[] = events.docs.map((doc) => {
     const data = doc.data()
@@ -250,6 +255,7 @@ export async function computeDay(day: string, final: boolean): Promise<TrafficDa
     }
   })
   const result = aggregateDay(day, eventRows, presenceRows, counts)
+  result.generation=generationReport(eventRows,Date.now(),debits)
   await db.collection(DAILY).doc(day).set({ ...result, final, computedAt: new Date(), eventCount: eventRows.length })
   return result
 }
@@ -350,7 +356,7 @@ export async function loadTrafficStats(days: number): Promise<TrafficStats> {
     if (day === today) {
       const computedAt = toDate(data?.computedAt)
       const age = computedAt ? nowMs - computedAt.getTime() : Infinity
-      if (age > TODAY_MAX_AGE_MS) work.push(computeDay(day, false).then((row) => { rows.set(day, row) }))
+      if (!data?.generation || age > TODAY_MAX_AGE_MS) work.push(computeDay(day, false).then((row) => { rows.set(day, row) }))
     } else if (!data?.final) {
       if (budget > 0) {
         budget -= 1

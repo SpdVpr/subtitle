@@ -20,6 +20,7 @@
     "test:mobile": "node --no-warnings --experimental-strip-types scripts/test-mobile-subtitles.mjs",
     "test:locales": "node --no-warnings --experimental-strip-types scripts/test-locales.mjs",
     "test:generation": "node --no-warnings --experimental-strip-types scripts/test-generation.mjs",
+    "test:generation-analytics": "node --no-warnings --experimental-strip-types scripts/test-generation-analytics.mjs",
     "test:first-video": "node --no-warnings --experimental-strip-types scripts/test-first-video.mjs",
     "test:registration-feedback": "node --no-warnings --experimental-strip-types scripts/test-registration-feedback.mjs",
     "test:series": "node --no-warnings --experimental-strip-types scripts/test-series-context.mjs",

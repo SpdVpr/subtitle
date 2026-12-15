@@ -6,7 +6,7 @@ export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 120
 
-const RANGES = new Set([7, 30, 90, 365])
+const RANGES = new Set([1, 7, 30, 90, 365])
 
 /** Visitor statistics from the first-party analytics (admins only). */
 export async function GET(req: NextRequest) {

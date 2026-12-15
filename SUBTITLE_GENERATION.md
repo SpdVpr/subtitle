@@ -33,7 +33,19 @@ Po výběru jiného jazyka zpracuje generátor celé hotové SRT jednou přes `/
 
 Překladač účtuje za každých započatých 20 titulků 0,5 kreditu v režimu Standard a 1,5 kreditu v režimu Premium. Pro výpočet stropu se předem počítá se 40 titulky za minutu. Pokud cena po přepisu překročí schválený limit, zůstane k dispozici původní SRT a možnost zkontrolovat novou cenu v překladači. První překlad zdarma platí pro obě kvality. Při ztrátě nároku mezi načtením a odesláním server nepovolí placený překlad s nulovým limitem.
 
+## Měření používání
+
+V administraci otevřete Návštěvnost a pod živým provozem najdete Titulky z videa. Přepínač Dnes nebo zvolené období platí pro celý přehled. Denní souhrn se přepočítá na vyžádání nejvýše jednou za 10 minut.
+
+- Návštěvníka počítáme jednou za pražský den. Za vyzkoušení považujeme spuštění ukázky nebo celého přepisu. Nabídka ve vyhledávání se počítá při zobrazení alespoň poloviny tlačítka.
+- Výběr souboru dostane náhodné ID v paměti stránky. Ukázka, změna stopy, přihlášení v jiné kartě i pokračování po chybě patří ke stejnému výběru. Nový výběr začíná znovu. Název souboru, titul, zvuk, dialogy ani text chyby do událostí nepatří.
+- Přehled sleduje pořadí kroků ve stejném dni a pro stejný výběr. Při přechodu přes půlnoc nebo při ztrátě událostí může být postup neúplný. Starší události bez ID započítáváme jen do souhrnných počtů. Stažení znamená kliknutí na stažení SRT.
+- Po 30 minutách bez další akce se u výběrů bez stažení požadovaného výsledku zobrazí poslední krok. Ten neurčuje důvod odchodu. Samostatně jsou vidět technické chyby, omezení, zastavení a pokračování po chybě.
+- Skutečné odečty za zvuk čteme z deníku credit_transactions. Nezahrnují překlad ani nákup kreditů. Ostatní kroky jsou události prohlížeče a respektují vypnuté měření.
+
 ## Kontrola změn
+
+- `npm run test:generation-analytics` ověřuje souhrn, pořadí kroků, přerušení, měření ukázky, soukromí i rozlišení originálu a překladu.
 
 - `npm run test:registration-feedback` ověřuje ochranu při registraci, způsobilost starších účtů, souběh registrací, hodnocení, aktualizaci hlasů, soukromí komentářů a výpočet statistik.
 

@@ -9,12 +9,13 @@ import { AccountOutcomes, ConversionPaths, PerformanceTable } from './traffic-ou
 import { SearchAnalytics } from './search-analytics'
 import { ImportMonitor } from './import-monitor'
 import { TrafficLivePanel } from './traffic-live-panel'
+import { GenerationAnalytics } from './generation-analytics'
 import {
   BarChart, Empty, InlineBar, Kpi, Panel, ShareList,
   countryName, dayLabel, duration, fmt, languageName, pct,
 } from './traffic-ui'
 
-const RANGES = [7, 30, 90, 365]
+const RANGES = [1, 7, 30, 90, 365]
 const OTHER = '(ostatní)'
 const DEVICE: Record<string, string> = { mobile: '📱 Mobil', tablet: '📲 Tablet', desktop: '💻 Počítač' }
 const STATUS: Record<string, string> = {
@@ -193,7 +194,7 @@ export function TrafficDashboard() {
                 onClick={() => setDays(range)}
                 className={`rounded-md px-3 py-1 text-sm ${days === range ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
               >
-                {range === 365 ? 'Rok' : `${range} dní`}
+                {range === 1 ? 'Dnes' : range === 365 ? 'Rok' : `${range} dní`}
               </button>
             ))}
           </div>
@@ -209,6 +210,7 @@ export function TrafficDashboard() {
       </div>
 
       <TrafficLivePanel />
+      {t?.generation && <GenerationAnalytics report={t.generation} />}
       <SearchAnalytics />
       <ImportMonitor />
       <AccountOutcomes />

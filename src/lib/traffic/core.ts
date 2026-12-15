@@ -34,6 +34,7 @@ export const EVENT_TYPES = [
   'generation_offer','generation_click','generation_ready','generation_preview','generation_sample_done',
   'generation_start','generation_done','generation_download','generation_error',
   'generation_store','generation_translate','generation_translated',
+  'generation_select','generation_step','generation_stop','generation_rating',
   'tool_use', 'tool_export', 'video_tool', 'overlay_open',
   // account
   'signup_start', 'signup', 'email_verified', 'login',
@@ -58,7 +59,7 @@ export const ACTION_TYPES: readonly string[] = [
   'search', 'search_open', 'source_import', 'catalog_open', 'catalog_translate',
   'archive_select', 'subtitle_share', 'subtitle_help',
   'tool_use', 'tool_export', 'video_tool', 'overlay_open',
-  'generation_click','generation_ready','generation_preview','generation_start','generation_download',
+  'generation_click','generation_select','generation_ready','generation_preview','generation_start','generation_download',
   'pack_offer', 'pack_selected', 'next_file', 'next_episode', 'season_offer', 'title_follow', 'search_saved', 'saved_open',
 ]
 
@@ -185,6 +186,32 @@ function flowProps(raw: unknown) {
   return values
 }
 
+// A selection ID is random and discarded on removal. No names, titles or error messages.
+const videoFields: Record<string, readonly string[]> = {
+  from: ['search','results','catalog','catalog-results','season-results','anime','anime-results'],
+  step: ['reading','signin','register','login','verify','verify_click','account_ready','balance','credits',
+    'quote','language','quality','encoding','transcribing','translating','download','remove','offline','translator_offline'],
+  reason: ['track','format','codec','duration','audio','credits','account','offline','provider','preview',
+    'limit','translation','unconfirmed','trial','restart','busy','storage','network','balance','translator_offline'],
+  format: ['mkv','mp4','webm','mov','avi','m4a','mp3','wav','ogg','flac','aac','other'],
+  codec: ['aac','ac3','eac3','mp3','opus','vorbis','flac','pcm','other'],
+  model: ['standard','premium'], mode: ['preview','free','paid'],
+}
+function videoProps(raw:unknown) {
+  const props=cleanProps(raw)
+  for (const [k,v] of Object.entries(props)) {
+    if (typeof v==='string') {
+      if (k==='flow' && /^[a-f0-9]{16}$/.test(v)) continue
+      if ((k==='to'||k==='detected') && /^[a-z]{2,3}(-[a-zA-Z]{2,4})?$/.test(v)) continue
+      if (Object.hasOwn(videoFields,k) && videoFields[k].includes(v)) continue
+    }
+    if (typeof v==='boolean' && ['complete','translated','automatic','free','speech','retry','sample'].includes(k)) continue
+    if (typeof v==='number' && ['minutes','sec','part','parts','credits','stars','order'].includes(k) && v>=0 && v<=86400) continue
+    delete props[k]
+  }
+  return props
+}
+
 /** Validates the client batch; unknown event types and junk are dropped. */
 export function parseEvents(raw: unknown): IncomingEvent[] {
   if (!Array.isArray(raw)) return []
@@ -199,7 +226,8 @@ export function parseEvents(raw: unknown): IncomingEvent[] {
       path: path && path.startsWith('/') ? path.split(/[?#]/)[0] : null,
       refHost: refHostOf(record.r),
       utm: cleanString(record.s, 40)?.toLowerCase().replace(/[^a-z0-9._-]/g, '') || null,
-      props: flowTypes.has(record.t) ? flowProps(record.props) : cleanProps(record.props),
+      props: record.t.startsWith('generation_') ? videoProps(record.props) :
+        flowTypes.has(record.t) ? flowProps(record.props) : cleanProps(record.props),
     })
   }
   return events
@@ -343,6 +371,7 @@ export interface Conv { v: number; act: number; tr: number; su: number }
 export interface PageStat { n: number; v: number }
 
 export interface TrafficDay {
+  generation?: import('./generation').GenerationReport
   day: string
   visitors: number
   visits: number
