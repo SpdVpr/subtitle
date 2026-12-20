@@ -86,6 +86,8 @@ interface SearchResponse {
   suggestion?: string
   scope?: Record<string,string>
   incomplete?: boolean
+  /** The title reading the server searched, without words like "subtitles". */
+  query?: string
   total_pages: number
   total_count: number
   per_page: number
@@ -647,7 +649,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
           if (number) params.set(key,number)
         }
       }
-      const titleQuery = params.get('query') || effectiveQuery
+      const requestedTitle = params.get('query') || effectiveQuery
       seriesScope.current = new URLSearchParams()
       if (params.get('type') === 'episode') {
         typeFilter = 'episode'
@@ -682,6 +684,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
       }
 
       const data: SearchResponse = await response.json()
+      const titleQuery = typeof data.query === 'string' && data.query.trim() ? data.query : requestedTitle
       console.log('📊 Raw API data:', data.data.length, 'subtitles')
       searchResults.current = Array.from(new Map([...searchResults.current, ...data.data].map(item => [item.id, item])).values())
       setCurrentPage(page)

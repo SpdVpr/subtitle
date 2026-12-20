@@ -79,13 +79,82 @@ export const titleMatchesQuery = (title: string, searchQuery: string, releases: 
   return words.length > 0 && words.every(word => normalized.includes(word))
 }
 
-export function sourceSearchParams(search: string) {
-  const params = new URLSearchParams(search)
-  const original = digits(params.get('query') || '').trim()
-  let query = original
-  // Remove technical tails only after a title. Do not treat arbitrary digits as resolution.
-  const release = query.match(/^(.+?)[\s._\-[\(]+(?:2160p|1080[pi]|720p|480p|web[ ._-]?(?:dl|rip)|blu[ ._-]?ray|b[dr]rip|x26[45]|hdtv)(?:\b|_)/i)
-  if (release) query = release[1].replace(/[._]+/g, ' ').trim()
+// Search engines send phrases like "wkrp in cincinnati show subtitles english".
+// Only words that describe the request are removed. A word that can also end a
+// real title (Best in Show, Johnny English, Scary Movie) stays in an alternate
+// reading; the search route uses the longest reading the provider confirms.
+const fold = (word: string) => word.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+const signals = new Set(('subtitle subtitles subs srt vtt caption captions titulky titulkami untertitel sottotitoli legendas legenda napisy ' +
+  'subtitulos subtitulado subtitrare altyazi ondertitels ondertiteling undertekster undertexter tekstitys felirat feliratok').split(' '))
+const plainWords = new Set('download downloads online file files'.split(' '))
+const languageWords = new Set(('english eng czech cesky cestina ceske slovak slovensky german deutsch ger french francais fre fra spanish espanol ' +
+  'spa castellano latino italian italiano ita portuguese portugues por brazilian polish polski pol russian rus ukrainian dutch nederlands swedish ' +
+  'norwegian danish finnish hungarian magyar romanian turkish turkce greek arabic hebrew hindi japanese jpn korean chinese chs cht mandarin ' +
+  'cantonese vietnamese thai indonesian malay persian farsi bulgarian croatian serbian slovenian estonian latvian lithuanian catalan').split(' '))
+const mediaWords = new Set('show shows series tv movie movies film films episodes sitcom anime miniseries documentary'.split(' '))
+const looseWords = new Set('free full hd complete all'.split(' '))
+const joiners = new Set('for of in with to en and auf na w'.split(' '))
+const articles = new Set('the a an el la le les der die das il lo'.split(' '))
+const separators = /([\s._\-–—:|,/()[\]]+)/
+
+type Filler = { title: string; alternates: string[] }
+export function withoutFiller(text: string): Filler {
+  const parts = text.replace(/closed[\s._-]+captions?/gi, 'captions').split(separators)
+  const words: { text: string; key: string; at: number }[] = []
+  parts.forEach((part, at) => { if (at % 2 === 0 && part) words.push({ text: part, key: fold(part), at }) })
+  const ambiguous = (key: string) => languageWords.has(key) || mediaWords.has(key) || looseWords.has(key)
+  const lead = (key: string) => signals.has(key) || languageWords.has(key)
+  // Something other than an article has to remain as the title.
+  const meaningful = (list: typeof words) => list.some(w => !articles.has(w.key) && normalizedTitle(w.text).length > 0) &&
+    normalizedTitle(list.map(w => w.text).join(' ')).length >= 2
+  // Original text of words[from..to-1], keeping a closing bracket after the last one.
+  const span = (from: number, to: number) => {
+    const last = words[to - 1]
+    return parts.slice(words[from].at, last.at + 1).join('') + ((parts[last.at + 1] || '').match(/^[)\]]+/)?.[0] || '')
+  }
+  let first = 0
+  // Prefix: "english subtitles for The Office", "download subtitles of Friends".
+  let prefix = 0
+  while (prefix < words.length) {
+    const key = words[prefix].key
+    if (signals.has(key) || plainWords.has(key) || languageWords.has(key) || looseWords.has(key) ||
+      (joiners.has(key) && prefix > 0 && lead(words[prefix - 1].key))) prefix++
+    else break
+  }
+  if (prefix && words.slice(0, prefix).some(w => signals.has(w.key)) && meaningful(words.slice(prefix))) first = prefix
+  // Tail: walk back over describing words, then give back any word the title needs.
+  let tail = words.length
+  while (tail > first) {
+    const key = words[tail - 1].key
+    if (signals.has(key) || plainWords.has(key) || ambiguous(key) ||
+      (joiners.has(key) && tail < words.length && lead(words[tail].key))) tail--
+    else break
+  }
+  while (tail < words.length && !meaningful(words.slice(first, tail))) tail++
+  const chain = words.slice(tail)
+  const requested = chain.some(w => signals.has(w.key))
+  // Without "subtitles" only a media word ("tv show", "movie") marks a request.
+  if (!requested && !chain.some(w => mediaWords.has(w.key))) tail = words.length
+  if (first === 0 && tail === words.length) return { title: text, alternates: [] }
+  // Readings that keep words which could end a title. Skip a split media phrase ("The Office (TV").
+  const readings: string[] = []
+  for (let end = tail; end < words.length && ambiguous(words[end].key); end++) {
+    // A spaced dash ends the title: "WKRP in Cincinnati - English subtitles".
+    if (/\s[-–—|]/.test(parts[words[end].at - 1] || '')) break
+    // "english and spanish" is a list of languages, not part of a title.
+    const next = words[end + 1]?.key || ''
+    if (languageWords.has(words[end].key) && (joiners.has(next) || languageWords.has(next))) break
+    if (!(mediaWords.has(words[end].key) && mediaWords.has(words[end + 1]?.key || ''))) readings.push(span(first, end + 1))
+  }
+  const short = span(first, tail)
+  // "subtitles" makes the short reading the search; otherwise the text stays as typed
+  // and the short one ("inception" for "inception movie") is only an alternate.
+  if (requested) return { title: short, alternates: readings.reverse().slice(0, 2) }
+  const whole = span(first, words.length)
+  return { title: whole, alternates: [short, ...readings.filter(r => r !== whole)].slice(0, 2) }
+}
+
+function structure(query: string, params: URLSearchParams) {
   const episode = query.match(/^(.+?)[\s._-]+(?:(?:season|s)[ ._-]*(\d{1,2})(?:[\s._-]*(?:episode|ep|e)[ ._-]*(\d{1,3}))?|(\d{1,2})x(\d{1,3}))\s*$/i)
   if (episode && params.get('type') !== 'movie') {
     query = episode[1].replace(/[._]+/g, ' ').trim()
@@ -103,7 +172,32 @@ export function sourceSearchParams(search: string) {
       params.set('year', year)
     }
   }
-  if (query && params.has('query')) params.set('query', query)
+  return query
+}
+
+export function sourceSearchParams(search: string) {
+  const params = new URLSearchParams(search)
+  const original = digits(params.get('query') || '').trim()
+  let query = original
+  // Remove technical tails only after a title. Do not treat arbitrary digits as resolution.
+  const release = query.match(/^(.+?)[\s._\-[\(]+(?:2160p|1080[pi]|720p|480p|web[ ._-]?(?:dl|rip)|blu[ ._-]?ray|b[dr]rip|x26[45]|hdtv)(?:\b|_)/i)
+  if (release) query = release[1].replace(/[._]+/g, ' ').trim()
+  const before = withoutFiller(query)
+  query = before.title
+  const structured = structure(query, params)
+  // Describing words before a year or episode number are not part of the title.
+  let alternates = structured === query ? before.alternates : []
+  query = structured
+  const after = withoutFiller(query)
+  if (after.title !== query || after.alternates.length) { query = after.title; alternates = after.alternates }
+  if (query && params.has('query')) {
+    params.set('query', query)
+    const given = params.getAll('alternate')
+    params.delete('alternate')
+    const unique = [...given, ...alternates].filter((alt, i, all) => alt.length <= 240 &&
+      normalizedTitle(alt) !== normalizedTitle(query) && all.findIndex(a => normalizedTitle(a) === normalizedTitle(alt)) === i)
+    for (const alt of unique.slice(0, 2)) params.append('alternate', alt)
+  }
   params.set('page', '1')
   return params
 }

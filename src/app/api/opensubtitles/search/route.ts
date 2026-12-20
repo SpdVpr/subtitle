@@ -125,10 +125,27 @@ export async function GET(request: NextRequest) {
     }
 
     const byId = !!(imdb_id || parent_imdb_id || tmdb_id || parent_tmdb_id)
-    const resolved = query && !byId ? await resolveSubtitleTitles(query, type, year, url => fetch(url, {
-      headers: { 'Api-Key': API_KEY!, 'User-Agent': 'SubtitleBot v1.0' },
-      signal: AbortSignal.timeout(4500), next: { revalidate: 3600 },
-    })) : { matches: [], choices: [], suggestion: undefined }
+    // "best in show subtitles" searches "Best in" with "Best in Show" as an alternate reading,
+    // "inception movie" the reverse. Try the longest reading first and stop at the first one the
+    // provider confirms as an exact title, one reading at a time: the provider limits requests per
+    // IP per second, so this never sends more parallel requests than a plain search does.
+    // Without a confirmation the query goes out as sent.
+    const readings = query && !byId ? [query, ...searchParams.getAll('alternate').slice(0, 2)]
+      .map((text, order) => ({ text, order })).sort((a, b) => b.text.length - a.text.length || a.order - b.order).map(r => r.text) : []
+    let resolved: Awaited<ReturnType<typeof resolveSubtitleTitles>> = { matches: [], choices: [], suggestion: undefined }
+    let title = query
+    const resolving = Date.now()
+    for (const reading of readings) {
+      const result = await resolveSubtitleTitles(reading, type, year, url => fetch(url, {
+        headers: { 'Api-Key': API_KEY!, 'User-Agent': 'SubtitleBot v1.0' },
+        signal: AbortSignal.timeout(4500), next: { revalidate: 3600 },
+      }))
+      if (result.matches.length) { resolved = result; title = reading; break }
+      if (reading === query) resolved = result
+      // A slow provider must not stack several title lookups before the actual search.
+      if (Date.now() - resolving > 3000) break
+    }
+    if (title && apiUrl.searchParams.has('query')) apiUrl.searchParams.set('query', title)
 
     async function lookup(apiUrl: URL) {
       // Make request to OpenSubtitles API with retry logic
@@ -261,15 +278,15 @@ export async function GET(request: NextRequest) {
         break
       }
       const data = result.data!
-      const relevant = !query || byId || data.data.some(r=>titleMatchesQuery(getTitle(r),query,[r.attributes.release]))
+      const relevant = !title || byId || data.data.some(r=>titleMatchesQuery(getTitle(r),title,[r.attributes.release]))
       possible.push(...data.data.map(getTitle))
       if (!chosen?.data.length || relevant) { chosen = data; selectedUrl = url }
       if (data.data.length && relevant || byId) break
     }
     if (!chosen) throw Error('Search unavailable')
     const data = chosen
-    const suggestion = query && !byId && !data.data.some(r=>titleMatchesQuery(getTitle(r),query,[r.attributes.release]))
-      ? closestTitle(query, possible) || resolved.suggestion : undefined
+    const suggestion = title && !byId && !data.data.some(r=>titleMatchesQuery(getTitle(r),title,[r.attributes.release]))
+      ? closestTitle(title, possible) || resolved.suggestion : undefined
     const scope = Object.fromEntries(['imdb_id','parent_imdb_id','type'].flatMap(key => {
       const value = selectedUrl.searchParams.get(key)
       return value ? [[key, value]] : []
@@ -277,7 +294,7 @@ export async function GET(request: NextRequest) {
     // Transform the response to include download URLs
     const transformedData = {
       ...data,
-      choices: resolved.choices, suggestion, scope, incomplete,
+      choices: resolved.choices, suggestion, scope, incomplete, ...(title ? { query: title } : {}),
       data: data.data.map((subtitle: OpenSubtitlesSubtitle) => ({
         ...subtitle,
         attributes: {

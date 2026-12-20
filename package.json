@@ -17,6 +17,7 @@
     "test:jimaku": "node --no-warnings --experimental-strip-types scripts/test-jimaku.mjs",
     "test:os-monitor": "node --no-warnings --experimental-strip-types scripts/test-os-monitor.mjs",
     "test:import": "node --no-warnings --experimental-strip-types scripts/test-subtitle-import.mjs",
+    "test:phrases": "node --no-warnings --experimental-strip-types scripts/test-search-phrases.mjs",
     "test:mobile": "node --no-warnings --experimental-strip-types scripts/test-mobile-subtitles.mjs",
     "test:locales": "node --no-warnings --experimental-strip-types scripts/test-locales.mjs",
     "test:generation": "node --no-warnings --experimental-strip-types scripts/test-generation.mjs",
