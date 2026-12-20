@@ -5,7 +5,7 @@ import { useSite } from '@/i18n/client'
 import { useEffect, useState } from 'react'
 import { Languages } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { matchingSources, sourceSearchParams, sourceTitle, type SourceResult } from '@/lib/opensubtitles-source'
+import { matchingSources, sourceSearchParams, sourceTitle, retainResolvedTitle, type SourceResult } from '@/lib/opensubtitles-source'
 import { fromOpenSubtitlesLanguageCode, toOpenSubtitlesLanguageCodes } from '@/lib/subtitle-catalog-languages'
 import { SUPPORTED_LANGUAGES } from '@/types/subtitle'
 import { track } from '@/lib/traffic/client'
@@ -40,6 +40,7 @@ export function MissingSubtitles({ finder, locale, language, search, showEnglish
         if (!response.ok) throw new Error('Lookup failed')
         const data = await response.json()
         if (controller.signal.aborted) return
+        retainResolvedTitle(params, data.query)
         const matches = matchingSources(data.data, params, excluded)
         if (!matches.length) continue
         const first = matches[0]

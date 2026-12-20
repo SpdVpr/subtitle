@@ -20,7 +20,7 @@ import { MissingSubtitles } from './missing-subtitles'
 import { TitleChoices } from './title-choices'
 import type { SearchChoice } from '@/lib/opensubtitles-title-search'
 import { recordSearch, searchStep, type Origin } from '@/lib/traffic/finder-client'
-import { exactTitle, titleMatchesQuery, sourceSearchParams } from '@/lib/opensubtitles-source'
+import { exactTitle, titleMatchesQuery, sourceSearchParams, retainResolvedTitle } from '@/lib/opensubtitles-source'
 import { analytics } from '@/lib/analytics'
 import { SUPPORTED_LANGUAGES } from '@/types/subtitle'
 import {
@@ -684,7 +684,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
       }
 
       const data: SearchResponse = await response.json()
-      const titleQuery = typeof data.query === 'string' && data.query.trim() ? data.query : requestedTitle
+      const titleQuery = retainResolvedTitle(params, data.query) || requestedTitle
       console.log('📊 Raw API data:', data.data.length, 'subtitles')
       searchResults.current = Array.from(new Map([...searchResults.current, ...data.data].map(item => [item.id, item])).values())
       setCurrentPage(page)

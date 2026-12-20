@@ -117,6 +117,12 @@ export function withoutFiller(text: string): Filler {
   let prefix = 0
   while (prefix < words.length) {
     const key = words[prefix].key
+    // An explicit "for/of" marks the start of the title, even when it begins
+    // with a language word ("subtitles for English Patient").
+    if ((key === 'for' || key === 'of') && words.slice(0, prefix).some(w => signals.has(w.key))) {
+      prefix++
+      break
+    }
     if (signals.has(key) || plainWords.has(key) || languageWords.has(key) || looseWords.has(key) ||
       (joiners.has(key) && prefix > 0 && lead(words[prefix - 1].key))) prefix++
     else break
@@ -200,6 +206,15 @@ export function sourceSearchParams(search: string) {
   }
   params.set('page', '1')
   return params
+}
+
+/** Preserve the title confirmed by the search for later pages and source searches. */
+export function retainResolvedTitle(params: URLSearchParams, resolved: unknown): string {
+  const query = params.get('query') || ''
+  if (typeof resolved !== 'string' || !resolved.trim() || resolved === query) return query
+  params.set('query', resolved)
+  params.delete('alternate')
+  return resolved
 }
 
 // Bounded Levenshtein with adjacent transpositions. Only suggest a correction,

@@ -37,6 +37,10 @@ reads('Movie.Name.2010.eng.srt', 'Movie Name', [], {year:'2010'})
 reads('english subtitles for the office', 'the office')
 reads('download subtitles of Friends', 'Friends')
 reads('subtitles for wkrp in cincinnati', 'wkrp in cincinnati')
+reads('subtitles for English Patient', 'English Patient')
+reads('subtitles for English Vinglish', 'English Vinglish')
+reads('subtitles in english for Friends', 'Friends')
+reads('download subtitles of Free Guy', 'Free Guy')
 
 // 3. Real titles must survive as typed when nothing marks a request.
 for (const title of ['The Truman Show', 'Best in Show', 'Scary Movie', 'The Lego Movie', 'Bee Movie', 'The English', 'Johnny English',
@@ -175,6 +179,22 @@ await search('wkrp in cincinnati show subtitles english')
 assert.equal(titleLookups, 4, 'stops at the first confirmed reading')
 // Browser matching uses the reading the server confirmed.
 assert.ok(source.titleMatchesQuery('WKRP in Cincinnati', (await search('wkrp in cincinnati show subtitles english')).query))
+
+// Keep a confirmed reading for subsequent pages and for subtitle translation offers.
+const pagination = source.sourceSearchParams('query=inception+movie&languages=en')
+const firstPage = await (await route.GET(new Request('https://local.test/?' + pagination))).json()
+assert.equal(source.retainResolvedTitle(pagination, firstPage.query), 'inception')
+assert.equal(pagination.has('alternate'), false)
+for (const [key, value] of Object.entries(firstPage.scope)) pagination.set(key, value)
+pagination.set('page', '2')
+const secondPage = await (await route.GET(new Request('https://local.test/?' + pagination))).json()
+assert.equal(secondPage.query, 'inception')
+assert.ok(source.titleMatchesQuery('Inception', secondPage.query))
+
+const fallback = source.sourceSearchParams('query=Best+in+Show+subtitles&languages=all')
+const offer = await (await route.GET(new Request('https://local.test/?' + fallback))).json()
+source.retainResolvedTitle(fallback, offer.query)
+assert.deepEqual(source.matchingSources(offer.data, fallback, []), offer.data)
 
 // 8. Without confirmation the query goes out as sent: a typed title never gets worse.
 offline = true
