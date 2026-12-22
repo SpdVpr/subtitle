@@ -1,4 +1,5 @@
 import { after, NextRequest, NextResponse } from 'next/server'
+import type Stripe from 'stripe'
 import { verifyUser } from '@/lib/user-auth-server'
 import { getAdminDb } from '@/lib/firebase-admin'
 import { stripe } from '@/lib/stripe-server'
@@ -32,21 +33,38 @@ export async function POST(request: NextRequest) {
       const value = body.campaign?.[key]
       if (typeof value === 'string' && value.trim()) campaign[key] = value.slice(0, 150)
     }
-    // Hosted Checkout can open directly in a saved Link account. On phones,
-    // show the card form and eligible wallets (Google Pay / Apple Pay) together.
     const phone = body.device === 'mobile'
-    const session = await stripe.checkout.sessions.create({
+    const key = ['subtitlebot', user.uid, body.attempt, pack.credits].join(':')
+    const order: Stripe.Checkout.SessionCreateParams = {
       mode: 'payment',
       line_items: [{ price: pack.priceId, quantity: 1 }],
-      payment_method_types: phone ? ['card'] : ['card', 'link'],
-      wallet_options: phone ? { link: { display: 'never' } } : undefined,
-      adaptive_pricing: { enabled: false },
       client_reference_id: user.uid,
       ...(user.email ? { customer_email: user.email } : {}),
       metadata: { ...campaign, credits: String(pack.credits), purpose: 'subtitlebot_credits', source: body.source },
       success_url: success + '?success=true&session_id={CHECKOUT_SESSION_ID}' + (body.separate ? '&separate=1' : ''),
       cancel_url: origin + localizedPath(back, body.locale),
-    }, { idempotencyKey: ['subtitlebot', user.uid, body.attempt, pack.credits].join(':') })
+    }
+    // Hosted Checkout can open directly in a saved Link account, so phones hide Link.
+    const wallet_options = { link: { display: 'never' as const } }
+    let session: Stripe.Checkout.Session
+    if (phone) {
+      // Phone buyers mostly come from countries where few people own a card. Omitting
+      // payment_method_types lets Stripe offer what the Dashboard enables there (PayPal,
+      // UPI...), in local currency. The session amount and currency stay in USD.
+      try {
+        session = await stripe.checkout.sessions.create({ ...order, wallet_options, adaptive_pricing: { enabled: true } },
+          { idempotencyKey: key + ':local' })
+      } catch (error) {
+        // A Dashboard setting must never close the phone checkout. Cards always work.
+        if ((error as { type?: string })?.type !== 'StripeInvalidRequestError') throw error
+        console.warn('Local payment methods unavailable, using cards')
+        session = await stripe.checkout.sessions.create({ ...order, wallet_options, payment_method_types: ['card'],
+          adaptive_pricing: { enabled: false } }, { idempotencyKey: key })
+      }
+    } else {
+      session = await stripe.checkout.sessions.create({ ...order, payment_method_types: ['card', 'link'],
+        adaptive_pricing: { enabled: false } }, { idempotencyKey: key })
+    }
     if (!session.url || !validSession(session.id) || session.amount_total !== pack.price * 100 ||
         session.currency !== 'usd') return reply({ error: 'unavailable' }, 503)
     if(body.measure===true && process.env.VERCEL_ENV==='production' && session.id.startsWith('cs_live_')){

@@ -55,6 +55,9 @@ const db = {
 let user = { uid, email: 'user@example.invalid' }
 let session
 let writes = 0
+let created = []
+let eventType = 'checkout.session.completed'
+let refuse
 const mocked = {
   'next/server': { NextResponse: Response },
   '@/lib/user-auth-server': { verifyUser: async () => user },
@@ -65,11 +68,13 @@ const mocked = {
   '@/lib/rate-limiter': { default: { isRateLimited: () => false } },
   '@/lib/stripe-server': { stripe: { checkout: { sessions: { create: async (params, options) => {
     assert.ok(options.idempotencyKey.includes(uid))
+    created.push(options.idempotencyKey)
+    if (refuse?.(params)) throw Object.assign(new Error('refused'), { type: refuse.type })
     session = { ...params, amount_total: 500, currency: 'usd', id, url: 'https://checkout.stripe.com/fixture' }
     return session
   } } } } },
   stripe: { default: class {
-    webhooks = { constructEvent: () => ({ type: 'checkout.session.completed', data: { object: session } }) }
+    webhooks = { constructEvent: () => ({ type: eventType, data: { object: session } }) }
   } },
   'firebase-admin/firestore': { FieldValue: { serverTimestamp: Date.now, increment: n => { writes++; return n } } },
 }
@@ -98,15 +103,32 @@ for (const extra of [{ credits: 100 }, { credits: -1 }, { locale: '../' }, { sou
 }
 for (const source of ['translator', 'store', 'next-file', 'batch']) {
   assert.equal((await start({ source, device: 'mobile', measure: false })).status, 200)
-  assert.deepEqual(session.payment_method_types, ['card'])
+  // Phones: the Dashboard decides the methods and buyers see their own currency.
+  assert.equal('payment_method_types' in session, false)
+  assert.deepEqual(session.adaptive_pricing, { enabled: true })
   assert.deepEqual(session.wallet_options, { link: { display: 'never' } })
   assert.deepEqual(session.line_items, [{ price: CREDIT_PACKS[0].priceId, quantity: 1 }])
 }
 for (const device of ['desktop', 'tablet', undefined]) {
   assert.equal((await start({device})).status, 200)
   assert.deepEqual(session.payment_method_types, ['card', 'link'])
+  assert.deepEqual(session.adaptive_pricing, { enabled: false })
   assert.equal(session.wallet_options, undefined)
 }
+// A Dashboard or method problem falls back to cards under a different key, once.
+created = []
+refuse = params => !params.payment_method_types
+refuse.type = 'StripeInvalidRequestError'
+assert.equal((await start({ device: 'mobile' })).status, 200)
+assert.deepEqual(session.payment_method_types, ['card'])
+assert.deepEqual(session.wallet_options, { link: { display: 'never' } })
+assert.equal(new Set(created).size, 2)
+// An outage is not retried with other terms, which could open two checkouts.
+created = []
+refuse.type = 'StripeConnectionError'
+assert.equal((await start({ device: 'mobile' })).status, 503)
+assert.equal(created.length, 1)
+refuse = undefined
 assert.equal((await start({ source: 'batch', locale: 'pt-br', separate: true })).status, 200)
 assert.equal(session.cancel_url, 'https://example.invalid/pt-br/success?cancelled=1&separate=1')
 assert.equal((await start({})).status, 200)
@@ -126,7 +148,14 @@ await pay()
 assert.equal(writes, 0)
 session.amount_total = 500
 session.success_url += '&credits=2500'
+// Paid in rupees: Stripe keeps the session in USD and adds the local amount beside it.
+session.presentment_details = { presentment_amount: 45000, presentment_currency: 'inr' }
+eventType = 'checkout.session.expired'
+assert.equal((await (await pay()).json()).ignored, eventType)
+assert.equal(writes, 0)
+eventType = 'checkout.session.async_payment_succeeded'
 assert.equal((await (await pay()).json()).creditsAdded, 500)
+eventType = 'checkout.session.completed'
 assert.equal((await (await pay()).json()).idempotent, true)
 assert.equal(writes, 2) // balance and lifetime credits, once each
 assert.equal(docs.get('users/' + uid).creditsBalance, 500)

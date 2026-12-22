@@ -77,8 +77,9 @@ export async function POST(request: NextRequest) {
 
   console.log(`🔗 Stripe webhook received: ${event.type} (${event.id}) at ${timestamp}`)
 
-  // 3) Only checkout.session.completed grants credits. Acknowledge everything else.
-  if (event.type !== 'checkout.session.completed') {
+  // 3) Only a completed checkout grants credits, or its later confirmation when the
+  //    payment method settles with a delay. Acknowledge everything else.
+  if (event.type !== 'checkout.session.completed' && event.type !== 'checkout.session.async_payment_succeeded') {
     console.log(`ℹ️ Ignoring event type: ${event.type}`)
     return NextResponse.json({ received: true, ignored: event.type })
   }
