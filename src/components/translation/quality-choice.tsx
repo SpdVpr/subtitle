@@ -1,7 +1,10 @@
 'use client'
 
 import { useSite } from '@/i18n/client'
+import { creditText } from '@/lib/credit-text'
 import { CREDIT_RATES, SUBTITLES_PER_CREDIT_BATCH, TYPICAL_MOVIE_LINES, getTranslationCredits, type TranslationModel } from '@/lib/credit-policy'
+
+export { creditText }
 
 type Props = {
   value: TranslationModel
@@ -10,16 +13,6 @@ type Props = {
   batchCost?: (quality: TranslationModel) => number
   translationLimit?: (quality: TranslationModel) => number
   disabled?: boolean
-}
-
-export function creditText(value: number, locale: string, tr: (key: string, ...args: unknown[]) => string) {
-  const number = value.toLocaleString(locale)
-  if (locale === 'cs') {
-    const unit = !Number.isInteger(value) ? 'kreditu' : value === 1 ? 'kredit' : value >= 2 && value <= 4 ? 'kredity' : 'kreditů'
-    return number + ' ' + unit
-  }
-  if (value === 1) return tr('1 credit')
-  return tr('%1 credits', number)
 }
 
 export function QualityExplanation({ model }: { model: TranslationModel }) {

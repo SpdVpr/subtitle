@@ -1,9 +1,12 @@
+import { TRANSLATOR_UPDATED } from '@/lib/translator-seo'
 import { type Locale, languageTag, locales, prefix as localePrefix } from '@/i18n/site'
 
 interface StructuredDataProps {
   uiLocale?: Locale
   locale?: 'en' | 'cs'
   page?: 'home' | 'translate' | 'search' | 'editor' | 'video-tools' | 'pricing' | 'about' | 'statistics'
+  /** Page name in the interface language, when the caller has it. */
+  name?: string
 }
 
 // Keep in sync with the sitemap lastModified date.
@@ -20,7 +23,7 @@ const PAGE_PATHS = {
   statistics: '/statistics',
 } as const
 
-export function StructuredData({ locale = 'en', uiLocale = locale, page = 'home' }: StructuredDataProps) {
+export function StructuredData({ locale = 'en', uiLocale = locale, page = 'home', name }: StructuredDataProps) {
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.subtitlebot.com').replace(/\/$/, '')
   const isCs = locale === 'cs'
   const prefix = localePrefix(uiLocale)
@@ -40,6 +43,8 @@ export function StructuredData({ locale = 'en', uiLocale = locale, page = 'home'
     about: { en: 'About SubtitleBot', cs: 'O SubtitleBot' },
     statistics: { en: 'SubtitleBot Statistics', cs: 'Statistiky SubtitleBot' },
   }
+
+  const pageName = name ?? pageNames[page][locale]
 
   const graph: Record<string, unknown>[] = [
     {
@@ -94,11 +99,11 @@ export function StructuredData({ locale = 'en', uiLocale = locale, page = 'home'
       '@type': 'WebPage',
       '@id': `${pageUrl}#webpage`,
       url: pageUrl,
-      name: pageNames[page][locale],
+      name: pageName,
       isPartOf: { '@id': websiteId },
       about: { '@id': softwareId },
       inLanguage: languageTag(uiLocale),
-      dateModified: CONTENT_UPDATED,
+      dateModified: page === 'translate' ? TRANSLATOR_UPDATED : CONTENT_UPDATED,
     },
   ]
 
@@ -108,7 +113,7 @@ export function StructuredData({ locale = 'en', uiLocale = locale, page = 'home'
       '@id': `${pageUrl}#breadcrumb`,
       itemListElement: [
         { '@type': 'ListItem', position: 1, name: isCs ? 'Domů' : 'Home', item: `${baseUrl}${prefix || '/'}` },
-        { '@type': 'ListItem', position: 2, name: pageNames[page][locale], item: pageUrl },
+        { '@type': 'ListItem', position: 2, name: pageName, item: pageUrl },
       ],
     })
   }
@@ -136,12 +141,22 @@ export function StructuredData({ locale = 'en', uiLocale = locale, page = 'home'
 
   if (page === 'translate') {
     graph.push({
-      '@type': 'Service',
-      '@id': `${pageUrl}#service`,
-      name: pageNames.translate[locale],
+      '@type': 'WebApplication',
+      '@id': `${pageUrl}#subtitle-translator`,
+      name: pageName,
       url: pageUrl,
-      serviceType: isCs ? 'AI překlad titulků' : 'AI subtitle translation',
-      areaServed: 'Worldwide',
+      applicationCategory: 'MultimediaApplication',
+      operatingSystem: 'Any',
+      browserRequirements: 'Requires a modern web browser with JavaScript enabled',
+      inLanguage: languageTag(uiLocale),
+      description: isCs
+        ? 'Online AI překladač souborů titulků, který zachová časování každého řádku.'
+        : 'Online AI translator for subtitle files that keeps the timing of every line.',
+      featureList: [
+        isCs ? 'Vstup SRT, VTT, ASS, SSA, SUB, SBV, TXT nebo ZIP, výstup SRT' : 'SRT, VTT, ASS, SSA, SUB, SBV, TXT or ZIP input, SRT output',
+        isCs ? '94 jazyků' : '94 languages',
+        isCs ? 'Prvních 5 minut jednoho souboru zdarma' : 'First 5 minutes of one file free',
+      ],
       provider: { '@id': organizationId },
     })
   }

@@ -32,6 +32,11 @@ export function ToolHub({ lang, locale }: { lang?: string; locale: ToolLocale })
           <p className="text-muted-foreground mb-5">{isCs ? 'Praktické návody vysvětlují rozdíl mezi posunem, FPS driftem, jiným střihem a problémy s kódováním.' : tr("The practical guides explain constant offsets, FPS drift, different cuts, and encoding problems.")}</p>
           <Link href={localPath(`${prefix}/guides`)} className="font-semibold text-primary hover:underline">{isCs ? 'Otevřít návody →' : tr("Read the guides →")}</Link>
         </section>
+        <section className="mt-6 rounded-2xl border p-8">
+          <h2 className="text-2xl font-bold mb-3">{tr('Need the subtitles in another language?')}</h2>
+          <p className="text-muted-foreground mb-5">{tr('Translate into 94 languages with the timing intact. Try 5 minutes free.')}</p>
+          <Link prefetch={false} href={localPath('/translate')} className="font-semibold text-primary hover:underline">{tr('Open the subtitle translator')} →</Link>
+        </section>
       </div>
     </main>
   )

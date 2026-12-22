@@ -1,6 +1,6 @@
 import { serverSite } from '@/i18n/server'
 import Link from 'next/link'
-import { ArrowLeft, CheckCircle2, Clock, Wrench } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Clock, Languages, Wrench } from 'lucide-react'
 import type { Guide } from '@/content/guides'
 
 export function GuideArticle({ lang, guide }: { lang?: string; guide: Guide }) {
@@ -95,6 +95,12 @@ export function GuideArticle({ lang, guide }: { lang?: string; guide: Guide }) {
           <h2 className="text-2xl font-bold mb-3">{isCs ? 'Použijte bezplatný subtitle nástroj' : tr("Use a free subtitle tool")}</h2>
           <p className="text-muted-foreground mb-5">{isCs ? 'Opravte časování, převeďte FPS, zkontrolujte strukturu nebo čitelnost přímo v prohlížeči.' : tr("Repair timing, convert FPS, validate structure, or check readability directly in your browser.")}</p>
           <Link href={localPath(`${prefix}/tools`)} className="font-semibold text-primary hover:underline">{isCs ? 'Otevřít nástroje →' : tr("Open tools →")}</Link>
+        </aside>
+        <aside className="mt-6 rounded-2xl border p-7 sm:p-9">
+          <Languages className="h-7 w-7 text-primary mb-4" />
+          <h2 className="text-2xl font-bold mb-3">{tr('Need the subtitles in another language?')}</h2>
+          <p className="text-muted-foreground mb-5">{tr('Translate into 94 languages with the timing intact. Try 5 minutes free.')}</p>
+          <Link prefetch={false} href={localPath('/translate')} className="font-semibold text-primary hover:underline">{tr('Open the subtitle translator')} →</Link>
         </aside>
       </article>
     </main>

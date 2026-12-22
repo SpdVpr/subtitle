@@ -2,6 +2,7 @@ import { MetadataRoute } from 'next'
 import { getGuides } from '@/content/guides'
 import { getTools } from '@/content/tools'
 import { catalogLanguages, catalogSeeds, catalogParts, catalogPath } from '@/lib/subtitle-catalog'
+import { TRANSLATOR_UPDATED } from '@/lib/translator-seo'
 import { languageTag, locales, localizedPath } from '@/i18n/site'
 
 const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://www.subtitlebot.com').replace(/\/$/, '')
@@ -13,11 +14,12 @@ interface LocalizedPage {
   path: string
   changeFrequency: Frequency
   priority: number
+  updated?: Date
 }
 
 const localizedPages: LocalizedPage[] = [
   { path: '', changeFrequency: 'weekly', priority: 1 },
-  { path: '/translate', changeFrequency: 'weekly', priority: 0.9 },
+  { path: '/translate', changeFrequency: 'weekly', priority: 0.9, updated: new Date(TRANSLATOR_UPDATED) },
   { path: '/generate-subtitles', changeFrequency: 'weekly', priority: 0.9 },
   { path: '/subtitles-search', changeFrequency: 'weekly', priority: 1 },
   { path: '/live', changeFrequency: 'daily', priority: 0.8 },
@@ -47,7 +49,7 @@ const generatedPages: LocalizedPage[] = [
 ]
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  return [...localizedPages, ...generatedPages].flatMap(({ path, changeFrequency, priority }) => {
+  return [...localizedPages, ...generatedPages].flatMap(({ path, changeFrequency, priority, updated = contentLastModified }) => {
     const url = (lang: typeof locales[number]) => baseUrl + localizedPath(path || '/', lang)
     const alternates = {
       languages: {
@@ -56,6 +58,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
       },
     }
 
-    return locales.map(lang => ({ url: url(lang), lastModified: contentLastModified, changeFrequency, priority, alternates }))
+    return locales.map(lang => ({ url: url(lang), lastModified: updated, changeFrequency, priority, alternates }))
   })
 }

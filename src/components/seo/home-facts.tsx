@@ -14,7 +14,7 @@ export function HomeFacts({ lang }: { lang: string }) {
       <p>{tr('Each translated line keeps its start and end times. You can check the result, edit the text and download an SRT for your player.')}</p>
       <h3>{tr('From one episode to the next')}</h3>
       <p>{tr('Turn on series memory to reuse names, terminology and speaking style from earlier episodes in the same language.')}</p>
-      <Link prefetch={false} href={localPath('/translate')}>{tr('Translate subtitles')} <ArrowRight size={18}/></Link>
+      <Link prefetch={false} href={localPath('/translate')}>{tr('Open the subtitle translator')} <ArrowRight size={18}/></Link>
     </div>
     <SceneExample />
   </section>

@@ -1,45 +1,16 @@
-import { alternates } from '@/i18n/site'
-import type { Metadata } from "next";
+import { pageMetadata } from '@/lib/seo'
+import { TRANSLATOR_DESCRIPTION, TRANSLATOR_TITLE } from '@/lib/translator-seo'
+import { SUPPORTED_LANGUAGES } from '@/types/subtitle'
 
-export const metadata: Metadata = {
-  title: 'Translate Subtitles',
-  description: 'Translate subtitle files with context-aware AI while preserving timing. Try a 5-minute sample without a card.',
-  keywords: [
-    'subtitle translation',
-    'AI subtitle translator',
-    'SRT translation',
-    'video subtitle converter',
-    'multilingual subtitles',
-    'Google Gemini AI translation',
-    'premium AI translation',
-    'subtitle localization'
-  ],
-  openGraph: {
-    title: 'Translate Subtitles - SubtitleBot',
-    description: 'Translate a 5-minute subtitle sample free. 100+ language pairs with context-aware AI.',
-    url: '/translate',
-    images: [
-      {
-        url: '/og-image-en.png',
-        width: 1200,
-        height: 630,
-        alt: 'SubtitleBot Translate - AI Subtitle Translation',
-      },
-    ],
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Translate Subtitles - SubtitleBot',
-    description: 'Translate your subtitle files using AI-powered translation services.',
-    images: ['/og-image-en.png'],
-  },
-  alternates: alternates('/translate', 'en'),
-}
+export const metadata = pageMetadata({
+  locale: 'en',
+  path: '/translate',
+  absoluteTitle: true,
+  title: TRANSLATOR_TITLE,
+  description: TRANSLATOR_DESCRIPTION.replace('%1', String(SUPPORTED_LANGUAGES.length)),
+  keywords: ['subtitle translator', 'AI subtitle translator', 'SRT translator', 'translate subtitles', 'translate SRT file', 'VTT translator', 'ASS subtitle translator'],
+})
 
-export default function TranslateLayout({
-  children,
-}: {
-  children: React.ReactNode
-}) {
+export default function TranslateLayout({ children }: { children: React.ReactNode }) {
   return children
 }

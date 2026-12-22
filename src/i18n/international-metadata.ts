@@ -7,11 +7,13 @@ import { catalogLanguages, fetchLanguageCatalogTitles } from '@/lib/subtitle-cat
 import { toOpenSubtitlesLanguageCodes } from '@/lib/subtitle-catalog-languages'
 import { getGuide } from '@/content/guides'
 import { getTool } from '@/content/tools'
+import { TRANSLATOR_DESCRIPTION, TRANSLATOR_TITLE } from '@/lib/translator-seo'
+import { SUPPORTED_LANGUAGES } from '@/types/subtitle'
 
 type Props = { params: Promise<{ locale: string; segments?: string[] }> }
 
 const titles: Record<string, string> = {
-  '/': 'AI Subtitle Translation', '/translate': 'Translate subtitles', '/subtitles-search': 'Find Subtitles',
+  '/': 'AI Subtitle Translation', '/translate': TRANSLATOR_TITLE, '/subtitles-search': 'Find Subtitles',
   '/pricing': 'Pricing', '/register': 'Create Account', '/login': 'Sign In', '/buy-credits': 'Buy Credits',
   '/dashboard': 'Dashboard', '/preview': 'Preview', '/batch': 'Batch Translation', '/feedback': 'Feedback',
   '/my-feedback': 'My Feedback', '/statistics': 'Statistics', '/verify-email': 'Verify your email',
@@ -34,6 +36,7 @@ export async function internationalMetadata({ params }: Props): Promise<Metadata
   let description = tr('Find film and TV subtitles in 94 languages. Download a free 5-minute translation sample.')
   let index = !privatePaths.includes(path)
   if (path === '/') description = tr('Find subtitles for a film or series, translate a file into one of 94 languages or create timed subtitles from the audio in your video.')
+  if (path === '/translate') description = tr(TRANSLATOR_DESCRIPTION, SUPPORTED_LANGUAGES.length)
   if (path === '/pricing' || path === '/buy-credits') description = tr('Credits for transcription and translation') + ' · ' + tr('5 minutes free · Full files use credits')
   if (section === 'subtitles' && (type === 'movie' || type === 'tv') && segments.length >= 3) {
     return catalogMetadata(type, segments.slice(2).join('/'), locale)
@@ -53,7 +56,9 @@ export async function internationalMetadata({ params }: Props): Promise<Metadata
   if (!title) notFound()
   const meta = { title, description, url: localizedPath(path, locale), siteName: 'SubtitleBot' }
   return {
-    title, description, alternates: alternates(path, locale), keywords: null,
+    // The translator title is already long and Google shows the site name separately.
+    title: path === '/translate' ? { absolute: title } : title,
+    description, alternates: alternates(path, locale), keywords: null,
     robots: { index, follow: !privatePaths.includes(path) },
     openGraph: { ...meta, type: 'website', images: ['/og-image-en.png'] },
     twitter: { title, description, card: 'summary_large_image', images: ['/og-image-en.png'] },

@@ -55,7 +55,7 @@ export function Footer({ locale = 'en' }: { locale?: 'en' | 'cs' }) {
         </div>
       </div>
       <FooterGroup title={cs ? 'Produkt' : tr('Product')} links={[
-        ['/translate', cs ? 'Přeložit titulky' : tr('Translate Subtitles')],
+        ['/translate', cs ? 'Překladač titulků' : tr('Subtitle translator')],
         ['/generate-subtitles', tr('Generate subtitles')],
         ['/subtitles-search', cs ? 'Najít titulky' : tr('Find Subtitles')],
         ['/subtitles/movies', cs ? 'Katalog titulků' : tr('Subtitle Catalog')],

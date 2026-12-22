@@ -1,11 +1,11 @@
 # SubtitleBot
 
-> SubtitleBot (https://www.subtitlebot.com) is a browser-based toolkit for finding, translating, editing and synchronizing subtitles. Its AI subtitle translator covers 100+ language pairs and preserves timestamps. A 5-minute translation sample is free. Full translations use credits with no subscription.
+> SubtitleBot (https://www.subtitlebot.com) is a browser-based toolkit for finding, translating, editing and synchronizing subtitles. Its AI subtitle translator works between 94 languages and preserves timestamps. A 5-minute translation sample is free. Full translations use credits with no subscription.
 
 ## Key facts
 
 - Subtitle finder for movies and TV series (OpenSubtitles) and anime (Jimaku): https://www.subtitlebot.com/subtitles-search
-- AI subtitle translation (context-aware, based on Google Gemini models): https://www.subtitlebot.com/translate
+- AI subtitle translator (94 languages, context-aware, based on Google Gemini models, SRT output): https://www.subtitlebot.com/translate
 - Supported subtitle formats: SRT, VTT, ASS, SSA, SUB, SBV and TXT (files up to 10 MB)
 - Online subtitle editor with timing shift, find and replace and export: https://www.subtitlebot.com/subtitle-editor
 - Free subtitle tools (sync and FPS conversion, SRT validator, reading speed, SRT/VTT conversion, encoding detection): https://www.subtitlebot.com/tools

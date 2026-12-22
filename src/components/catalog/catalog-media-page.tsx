@@ -147,6 +147,7 @@ export function CatalogMediaPage({ lang, result, locale = 'en' }: { lang?: strin
             <p className="text-sm text-foreground/75 mb-5">{isCs ? 'Vezměte anglický soubor a přeložte ho se zachováním časování. Prvních 5 minut překladu je zdarma, bez karty.' : tr("Translate into 94 languages with the timing intact. Try 5 minutes free.")}</p>
             {bestEnglish ? <CatalogImport item={importItem(bestEnglish)} media={media} locale={locale} />
               : <Button asChild><Link href={searchUrl}>{tr("Find Subtitles")} <ArrowRight className="h-4 w-4" /></Link></Button>}
+            <p className="mt-4 text-sm text-muted-foreground">{tr('Already have a subtitle file?')} <Link prefetch={false} href={localPath('/translate')} className="font-semibold text-primary hover:underline">{tr('Open the subtitle translator')}</Link></p>
           </div>
         </section>
 
