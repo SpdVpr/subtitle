@@ -5,13 +5,13 @@ import { CheckCircle2, Star, X } from 'lucide-react'
 import { useSite } from '@/i18n/client'
 import { useAuth } from '@/hooks/useAuth'
 import { authFetch } from '@/lib/auth-fetch'
-import { choices, reasonText, type Reason, type Surface } from '@/lib/result-feedback'
+import { choices, reasonText, type Reason, type Surface, type RatingDetails } from '@/lib/result-feedback'
 import { deviceType, track } from '@/lib/traffic/client'
 import { requestId } from '@/lib/recover-translation'
 import { Button } from '@/components/ui/button'
 
-type Props={source:Surface;job?:string;model?:string;target?:string;onRate?:(stars:number)=>void;revisit?:boolean;onClose?:()=>void}
-export function ResultRating({source,job,model,target,onRate,revisit,onClose}:Props) {
+type Props={details?:RatingDetails;attempt?:string;source:Surface;job?:string;model?:string;target?:string;onRate?:(stars:number)=>void;revisit?:boolean;onClose?:()=>void}
+export function ResultRating({source,details,attempt,job,model,target,onRate,revisit,onClose}:Props) {
   const {tr,uiLocale,localPath}=useSite()
   const {user}=useAuth()
   const id=useRef('')
@@ -60,7 +60,7 @@ export function ResultRating({source,job,model,target,onRate,revisit,onClose}:Pr
     try {
       const response=await authFetch('/api/result-feedback',{method:'POST',keepalive:true,
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({source,job,model,target,stars:n,reason:why,result:id.current,locale:uiLocale,device:deviceType(),
+        body:JSON.stringify({source,job,details,attempt,model,target,stars:n,reason:why,result:id.current,locale:uiLocale,device:deviceType(),
           ...(send?{comment:comment.trim(),reply}:{}),
         }),
       })

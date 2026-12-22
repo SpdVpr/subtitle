@@ -1,9 +1,8 @@
 'use client'
 import { useSite } from '@/i18n/client'
 
-import { useState, useEffect, Suspense } from 'react'
+import { useState, useRef, useEffect, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
-import Head from 'next/head'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useAuth } from '@/hooks/useAuth'
@@ -29,24 +28,43 @@ function VerifyEmailPageInner() {
   const [isResending, setIsResending] = useState(false)
   const [isChecking, setIsChecking] = useState(false)
 
+  const consumed = useRef('')
+  const finishing = useRef(false)
+  const destination = () => {
+    const back=new URL(safeInternalRedirect(searchParams.get('redirect'),'/translate'),location.origin)
+    if (back.searchParams.has('selection')) back.searchParams.set('verifiedReturn','1')
+    const fallback=localPath(back.pathname+back.search+back.hash)
+    try {
+      const raw=searchParams.get('continueUrl')
+      if (!raw) return fallback
+      const url = new URL(raw,location.origin)
+      if (url.origin!==location.origin) return fallback
+      return localPath(safeInternalRedirect(url.pathname+url.search+url.hash,fallback))
+    } catch { return fallback }
+  }
+
   const finishVerified = (uid: string) => {
+    if(finishing.current) return
+    finishing.current=true
     setStatus('success')
     setMessage(tr("Your email has been verified successfully!"))
     import('@/lib/database').then(({ UserService }) =>
       UserService.updateUser(uid, { emailVerified: true } as any)
     ).catch(console.warn)
     setTimeout(() => {
-      window.location.href = localPath(safeInternalRedirect(searchParams.get('redirect'), '/translate'))
+      window.location.replace(destination())
     }, 800)
   }
 
   useEffect(() => {
     const actionCode = searchParams.get('oobCode')
-    const continueUrl = searchParams.get('continueUrl')
+
 
     if (actionCode) {
       // Verify email with action code
-      verifyEmailWithCode(actionCode, continueUrl)
+      if(consumed.current===actionCode) return
+      consumed.current=actionCode
+      void verifyEmailWithCode(actionCode)
     } else {
       // Just show verification status
       if (user?.emailVerified) {
@@ -63,9 +81,13 @@ function VerifyEmailPageInner() {
   useEffect(() => {
     if (status !== 'pending' || !user) return
     let cancelled = false
+    let pendingCheck=false
     const check = async () => {
-      if (cancelled || document.visibilityState === 'hidden') return
-      if (await refreshEmailVerification() && !cancelled) {
+      if (cancelled || pendingCheck || document.visibilityState === 'hidden') return
+      pendingCheck=true
+      const verified=await refreshEmailVerification()
+      pendingCheck=false
+      if (verified && !cancelled) {
         analytics.emailVerified('email_link_other_tab')
         finishVerified(user.uid)
       }
@@ -96,28 +118,14 @@ function VerifyEmailPageInner() {
     }
   }
 
-  const verifyEmailWithCode = async (actionCode: string, continueUrl: string | null) => {
+  const verifyEmailWithCode = async (actionCode: string) => {
     try {
       await EmailVerificationService.verifyEmail(actionCode)
       setStatus('success')
       setMessage(tr("Your email has been verified successfully!"))
       analytics.emailVerified('email_link')
 
-      // Redirect after 2 seconds with better UX
-      setTimeout(() => {
-        const redirectUrl = safeInternalRedirect(continueUrl || searchParams.get('redirect'), localPath('/translate'))
-        console.log('Redirecting to:', redirectUrl)
-
-        // Try multiple redirect methods for better compatibility
-        if (window.opener) {
-          // If opened in popup, close and redirect parent
-          window.opener.location.href = redirectUrl
-          window.close()
-        } else {
-          // Normal redirect
-          window.location.href = redirectUrl
-        }
-      }, 2000)
+      setTimeout(()=>window.location.replace(destination()),800)
     } catch (error) {
       setStatus('error')
       setMessage(error instanceof Error ? error.message : tr("Failed to verify email"))
@@ -129,7 +137,7 @@ function VerifyEmailPageInner() {
 
     setIsResending(true)
     try {
-      await sendVerificationEmail(localPath(safeInternalRedirect(searchParams.get('redirect'), '/translate')))
+      await sendVerificationEmail(destination())
       setMessage(tr("Verification email sent! Check your inbox."))
     } catch (error) {
       setMessage(error instanceof Error ? error.message : tr("Failed to send verification email"))
@@ -166,11 +174,6 @@ function VerifyEmailPageInner() {
 
   return (
     <>
-      {status === 'success' && (
-        <Head>
-          <meta httpEquiv="refresh" content={`3;url=${safeInternalRedirect(searchParams.get('redirect'), '/translate')}`} />
-        </Head>
-      )}
       <div className="py-8">
         <div className="sb-verify container mx-auto px-4 sm:px-6 lg:px-8 max-w-lg">
         <Card>
@@ -253,15 +256,7 @@ function VerifyEmailPageInner() {
                   {tr("Taking you back to your translation...")}
                 </p>
                 <Button
-                  onClick={() => {
-                    const redirectUrl = safeInternalRedirect(searchParams.get('redirect'), localPath('/translate'))
-                    if (window.opener) {
-                      window.opener.location.href = redirectUrl
-                      window.close()
-                    } else {
-                      window.location.href = redirectUrl
-                    }
-                  }}
+                  onClick={() => window.location.replace(destination())}
                   className="w-full"
                 >
                   {tr("Continue now")}
@@ -313,7 +308,7 @@ function VerifyEmailPageInner() {
                 <p className="text-sm text-gray-600 mb-4">
                   {tr("Please log in to verify your email address.")}
                 </p>
-                <Button onClick={() => router.push(localPath('/login'))} className="w-full">
+                <Button onClick={() => router.push(localPath('/login?redirect='+encodeURIComponent(destination())))} className="w-full">
                   {tr("Log In")}
                 </Button>
               </div>

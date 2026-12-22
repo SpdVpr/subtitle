@@ -41,10 +41,13 @@ export class EmailVerificationService {
       await applyActionCode(auth, actionCode)
       
       // Update user profile in Firestore
-      if (info.data.email && auth.currentUser) {
-        await UserService.updateUser(auth.currentUser.uid, {
-          emailVerified: true
-        })
+      const current=auth.currentUser
+      if (info.data.email && current?.email?.toLowerCase()===info.data.email.toLowerCase()) {
+        await current.reload()
+        if(current.emailVerified && auth.currentUser?.uid===current.uid){
+          await current.getIdToken(true)
+          await UserService.updateUser(current.uid,{emailVerified:true}).catch(()=>{})
+        }
       }
       
       console.log('Email verified successfully')

@@ -341,7 +341,7 @@ function DashboardPageInner() {
                         </div>
                         <div>
                           <p className="font-medium text-foreground">{tr("Choose your AI service")}</p>
-                          <p className="text-sm text-muted-foreground">{tr("First complete file free in either quality; then 0.5 Standard or 1.5 Premium credits per 20 subtitles")}</p>
+                          <p className="text-sm text-muted-foreground">{tr("Use credits for full files. Standard costs 0.5 credits and Premium 1.5 credits per 20 subtitles.")}</p>
                         </div>
                       </div>
                       <div className="flex items-start space-x-3">

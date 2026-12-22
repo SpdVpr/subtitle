@@ -20,9 +20,10 @@ export async function POST(request:NextRequest) {
   const user = await verifyUser(request)
   const guest=preview && !user?.emailVerified ? previewGuest(request.headers) : null
   if (!user?.emailVerified && !guest) return json({error:'account'},user ? 403 : 401)
+  const mime=request.headers.get('content-type')
   const size = Number(request.headers.get('content-length'))
   if (!Number.isSafeInteger(size) || size <= 0 || size > maxBytes ||
-      request.headers.get('content-type') !== 'audio/webm') return json({error:'audio'},400)
+      (mime!=='audio/webm' && mime!=='audio/mpeg')) return json({error:'audio'},400)
   const duration = Number(request.headers.get('x-duration'))
   const part = Number(request.headers.get('x-part'))
   const previous = request.headers.get('x-video') || ''
@@ -36,9 +37,9 @@ export async function POST(request:NextRequest) {
       Number(request.headers.get('x-credits')) !== (trial ? 0 : clip.cost)) return json({error:'audio'},400)
   try {
     const bytes = await request.arrayBuffer()
-    const digest = await inspectAudio(bytes,clip).catch(()=>null)
+    const digest = await inspectAudio(bytes,clip,mime).catch(()=>null)
     if (!digest || size !== bytes.byteLength) return json({error:'audio'},400)
-    const transcribe=()=>recognize(bytes,clip,preview?'':language)
+    const transcribe=()=>recognize(bytes,clip,preview?'':language,mime)
     if (guest && preview && part===0 && clip.cost===0 && clip.until<=60) {
       const result=await runGuestPreview(guest,digest,transcribe)
       return json({...result,previewKey:digest,guest:true})

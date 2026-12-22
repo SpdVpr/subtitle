@@ -15,6 +15,8 @@ import { Button } from '@/components/ui/button'
 import { FileUpload } from './file-upload'
 import { VariantPicker } from '@/components/translation/variant-picker'
 import { targetVariantFor } from '@/lib/translation-variants'
+import { subtitleSample } from '@/lib/subtitle-sample'
+import { firstLine, SampleLines } from './sample-lines'
 import { FilePreview } from './file-preview'
 import type { SubtitleEntry } from '@/types/subtitle'
 import dynamic from 'next/dynamic'
@@ -41,6 +43,7 @@ import {
   getTranslationCredits,
 } from '@/lib/credit-policy'
 
+const ContinueAfterFree = dynamic(() => import('./continue-after-free').then(m=>m.ContinueAfterFree))
 const AfterTranslation = dynamic(() => import('./after-translation').then(m => m.AfterTranslation))
 const FileOffer = dynamic(() => import('@/components/credits/file-offer').then(m => m.FileOffer))
 const MobileResult = dynamic(() => import('./mobile-result').then(m => m.MobileResult))
@@ -83,6 +86,9 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
   const [isTranslating, setIsTranslating] = useState(false)
   const [translationResult, setTranslationResult] = useState<TranslationResult | null>(null)
   const [draftUnavailable, setDraftUnavailable] = useState(false)
+  const [restoredAcrossTabs,setRestoredAcrossTabs]=useState(false)
+  const [checkingFile,setCheckingFile] = useState(false)
+  const [returnHint,setReturnHint] = useState('')
   const [restoreFailed, setRestoreFailed] = useState(false)
   const draftId = useRef('')
   const [resumed, setResumed] = useState(false)
@@ -92,6 +98,11 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
   const formRef = useRef<HTMLDivElement>(null)
   const requestInFlight = useRef(false)
   const [subtitleCount, setSubtitleCount] = useState<number | null>(null)
+  const cursor = useState(0)
+  const sourceCues = useRef<SubtitleEntry[]>([])
+  const sampleToken = useRef('')
+  const restoringSample = useRef(false)
+  const invited = useRef<File | null>(null)
   const delivered = useRef(false)
   const mounted = useRef(false)
   const [recovery, setRecovery] = useState<Attempt | null>(null)
@@ -101,8 +112,10 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
   const [freeTranslationAvailable, setFreeTranslationAvailable] = useState(false)
   const [creditStatusLoading, setCreditStatusLoading] = useState(true)
   const [seriesEnabled, setSeriesEnabled] = useState(true)
-  const [catalogContext, setCatalogContext] = useState<{ title: string; os?: string; finder?: string; anime?: boolean; movie?: boolean; seriesId?: number | string } | null>(null)
+  const [catalogContext, setCatalogContext] = useState<{ title: string; os?: string; manualOs?: string; finder?: string; anime?: boolean; movie?: boolean; seriesId?: number | string } | null>(null)
   const imported = catalogContext?.os ? { os: catalogContext.os, part: 1 } : {}
+  const [hideOffer,setHideOffer] = useState(false)
+  const nextFile = useRef<File | null>(null)
   const [downloaded, setDownloaded] = useState(false)
   const [seconds, setSeconds] = useState(0)
   const {
@@ -225,6 +238,16 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
   useEffect(() => { onResult?.(completed) }, [completed, onResult])
   const checking = authLoading || (!!user && (creditStatusLoading || userCredits === null))
   const showSignup = !!(selectedFile && targetLanguage && !checking && !user)
+  const fullCost = getTranslationCredits(subtitleCount || 0, translationModel)
+  const sample = translationResult?.sample
+  const offered = !!selectedFile && !checking && (!user || freeTranslationAvailable)
+  const trial = offered ? subtitleSample(sourceCues.current) : null
+  useEffect(()=>{
+    if(trial && selectedFile && !user && !completed && selectedFile!==invited.current){
+      invited.current=selectedFile
+      track('sample_invite',{model:translationModel,lines:trial.total})
+    }
+  },[selectedFile,trial,user,completed,translationModel])
   const estimatedCost = !selectedFile || !subtitleCount || checking ? null
     : freeTranslationAvailable || !user ? 0 : getTranslationCredits(subtitleCount, translationModel)
   const insufficient = !recovery && !isTranslating && userCredits !== null && estimatedCost !== null && userCredits < estimatedCost
@@ -260,19 +283,36 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
       const text = await file.text()
       const parsed = SubtitleProcessor.parseSubtitleFile(text, file.name)
       if (!parsed.length) throw new Error('Empty subtitles')
+      if (completed) {
+        setHideOffer(false)
+        nextFile.current = file
+        setDownloaded(false)
+        setTranslationResult(null)
+        setCreditStatusLoading(true)
+        setCreditRequest(n=>n+1)
+        delivered.current = false
+        resetProgress()
+        track('next_file',{series:!!catalogContext?.seriesId})
+        track('continue_ready',{model:translationModel,target:targetLanguage,credits:getTranslationCredits(parsed.length,translationModel)})
+        requestAnimationFrame(()=>formRef.current?.scrollIntoView({block:'start'}))
+      }
       forgetFinder()
       setCatalogContext(null)
+      setRestoredAcrossTabs(false)
       setRestoreFailed(false)
+      setReturnHint('')
       setResumed(false)
       setSelectedFile(file)
       readySource.current = 'upload'
       if (user) void retention({ action: 'second' })
       setDraftUnavailable(true)
+      sourceCues.current=parsed
+      sampleToken.current=''
       setPreviewCues(parsed)
       setSubtitleCount(parsed.length)
 
       const params = new URLSearchParams(location.search)
-      for (const field of ['selection','resumed','cancelled','from','title','sourceLanguage','manual','resume']) params.delete(field)
+      for (const field of ['selection','resumed','cancelled','from','title','sourceLanguage','manual','resume','verifiedReturn']) params.delete(field)
       draftId.current = ''
       try {
         if (file.size <= 4 * 1024 * 1024) {
@@ -299,12 +339,21 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
       window.subtitleCount = parsed.length
       return true
     } catch {
-      setSubtitleCount(null)
+      if (!completed) setSubtitleCount(null)
       return false
     }
   }
 
   const handleFileRemove = () => {
+    sampleToken.current=''
+    restoringSample.current=false
+    sourceCues.current=[]
+    const previous=draftId.current
+    if(previous) void import('@/lib/draft-transfer').then(m=>m.clearTransfer(previous)).catch(()=>{})
+    setReturnHint('')
+    setHideOffer(false)
+    setRestoredAcrossTabs(false)
+    nextFile.current = null
     forgetFinder()
     setDownloaded(false)
     if (completed) {
@@ -321,7 +370,7 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
     setDraftUnavailable(false)
     setCatalogContext(null)
     const params = new URLSearchParams(location.search)
-    for (const field of ['selection', 'resumed', 'cancelled', 'from', 'title', 'sourceLanguage','manual','resume']) params.delete(field)
+    for (const field of ['selection', 'resumed', 'cancelled', 'from', 'title', 'sourceLanguage','manual','resume','verifiedReturn']) params.delete(field)
     history.replaceState(history.state, '', location.pathname + (params.size ? '?' + params : ''))
     if (!completed) setSourceLanguage('auto')
     try {
@@ -334,73 +383,128 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
   }
 
   const restoredOnce = useRef(false)
+  useEffect(()=>{
+    // A verification link can open before Firebase finishes synchronizing tabs.
+    if(returnHint==='signin' && user?.uid && !selectedFile) restoredOnce.current=false
+  },[user?.uid,returnHint,selectedFile])
   useEffect(() => {
-    if (restoredOnce.current || authLoading) return
-    restoredOnce.current = true
+    if (restoredOnce.current || authLoading || selectedFile) return
+    let stale=false
     const params = new URLSearchParams(location.search)
     const selection = params.get('selection')
     const manual = params.get('manual') === '1'
     const running = user && runningTranslation(user.uid, selection || '')
     if (manual && !(params.has('resume') && running && !running.selection)) return
-    let reason = 'storage'
-    try {
-      if (running) {
-        setRecovery(running)
-        setWaiting(true)
-        track('recovery_start')
-      }
-      if (running && !running.selection) return
-      const result = readDraft(sessionStorage, running?.selection || selection, user?.uid)
-      if (!result.draft) {
-        if (running || (!selection && ['missing','owner'].includes(result.reason || ''))) return
-        reason = result.reason || 'unreadable'
-        throw Error(reason)
-      }
-      const pending = result.draft
-      draftId.current = pending.selection || ''
-      reason = 'unreadable'
-      const parsed = SubtitleProcessor.parseSubtitleFile(pending.content, pending.name)
-      if (!parsed.length) throw new Error('Empty subtitles')
-      const restored = new File([pending.content], pending.name, { type: pending.type || 'text/plain' })
-      setSourceLanguage(pending.sourceLanguage || 'auto')
-      if (pending.targetLanguage && validLanguage(pending.targetLanguage) && pending.targetLanguage !== pending.sourceLanguage) {
-        setTargetLanguage(pending.targetLanguage)
-      } else {
-        setTargetLanguage(previous => previous === pending.sourceLanguage ? '' : previous)
-      }
-      setVariantChoice(targetVariantFor(pending.targetLanguage, pending.targetVariant))
-      setTranslationModel(pending.translationModel === 'premium' ? 'premium' : 'standard')
-      setSelectedFile(restored)
-      readySource.current = pending.anime ? 'anime' : pending.publicTitle ? 'catalog' : 'restored'
-      setSeriesEnabled(pending.seriesEnabled !== false)
-      if (pending.publicTitle) setCatalogContext({ title: pending.publicTitle, finder: pending.finder,
-        os: pending.sourceFileId && !pending.anime && typeof pending.os === 'string' && /^[a-f0-9]{16}$/.test(pending.os) ? pending.os : undefined,
-        anime: pending.anime === true, movie: pending.movie, seriesId: pending.seriesId })
-      if (user && !pending.counted && !params.has('resumed') && !params.has('cancelled')) {
-        void retention({ action: 'second' })
-        try { sessionStorage.setItem('subtitlebot_pending_translation', JSON.stringify({ ...pending, counted: true })) } catch {}
-      }
-      if (params.get('resumed') === '1' && selection && user && pending.owner === user.uid) {
-        setResumed(true)
-        track('draft_resumed', { model: pending.translationModel })
-        sessionStorage.removeItem(checkoutKey)
-        params.delete('resumed')
-        history.replaceState(history.state, '', location.pathname + '?' + params)
-      }
-      window.subtitleCount = parsed.length
-      setPreviewCues(parsed)
-      setSubtitleCount(parsed.length)
-    } catch {
-      if (running) return
-      track('upload_error', { reason })
-      if (selection) {
-        setRestoreFailed(true)
-        for (const key of ['selection','resumed','cancelled']) params.delete(key)
-        params.set('manual', '1')
-        history.replaceState(history.state, '', location.pathname + '?' + params)
+    async function restore(){
+      let reason = 'storage'
+      let viaBackup=false
+      try {
+        if (running) {
+          setRecovery(running)
+          setWaiting(true)
+          track('recovery_start')
+        }
+        if (running && !running.selection) return
+        const result = readDraft(sessionStorage, running?.selection || selection, user?.uid)
+        if (!running && selection && !result.draft && result.reason!=='owner' && result.reason!=='storage') {
+          if (!user) {
+            track('verify_no_session')
+            setReturnHint('signin')
+            return
+          }
+          setCheckingFile(true)
+          const { recoverVerifiedDraft }=await import('@/lib/draft-transfer')
+          const saved=await recoverVerifiedDraft(user.uid,selection)
+          if (stale || new URLSearchParams(location.search).get('selection')!==selection) return
+          if (saved.draft) {
+            viaBackup=true
+            result.draft=saved.draft
+            try { storeDraft(sessionStorage,JSON.stringify(saved.draft)) }
+            catch { setDraftUnavailable(true) }
+          } else {
+            reason=saved.reason==='missing' ? result.reason || 'missing' : saved.reason || 'missing'
+            track('verify_restore_miss',{reason})
+            setReturnHint(reason)
+            throw Error('missing')
+          }
+        }
+        if (!result.draft) {
+          if (running || (!selection && ['missing','owner'].includes(result.reason || ''))) return
+          reason = result.reason || 'unreadable'
+          throw Error(reason)
+        }
+        const pending = result.draft
+        draftId.current = pending.selection || ''
+        reason = 'unreadable'
+        const parsed = SubtitleProcessor.parseSubtitleFile(pending.content, pending.name)
+        if (!parsed.length) throw new Error('Empty subtitles')
+        sourceCues.current=parsed
+        if(!running && pending.sampleToken && user && pending.owner===user.uid && pending.selection && selection===pending.selection){
+          sampleToken.current=pending.sampleToken
+          restoringSample.current=true
+          setRecovery({token:pending.sampleToken,uid:user.uid,selection:pending.selection,at:Date.now()})
+          setWaiting(true)
+        }
+        const restored = new File([pending.content], pending.name, { type: pending.type || 'text/plain' })
+        setSourceLanguage(pending.sourceLanguage || 'auto')
+        if (pending.targetLanguage && validLanguage(pending.targetLanguage) && pending.targetLanguage !== pending.sourceLanguage) {
+          setTargetLanguage(pending.targetLanguage)
+        } else {
+          setTargetLanguage(previous => previous === pending.sourceLanguage ? '' : previous)
+        }
+        setVariantChoice(targetVariantFor(pending.targetLanguage, pending.targetVariant))
+        setTranslationModel(pending.translationModel === 'premium' ? 'premium' : 'standard')
+        setReturnHint('')
+        setRestoreFailed(false)
+        if (viaBackup) {
+          track('verify_restore')
+          setRestoredAcrossTabs(true)
+        } else if (params.get('verifiedReturn')==='1') track('verify_same_tab')
+        if(params.has('verifiedReturn')){
+          params.delete('verifiedReturn')
+          history.replaceState(history.state,'',location.pathname+'?'+params)
+        }
+        setSelectedFile(restored)
+        readySource.current = pending.anime ? 'anime' : pending.publicTitle ? 'catalog' : 'restored'
+        setSeriesEnabled(pending.seriesEnabled !== false)
+        if (pending.publicTitle) setCatalogContext({ title: pending.publicTitle, finder: pending.finder,
+          manualOs: typeof pending.manualOs==='string' && /^[a-f0-9]{16}$/.test(pending.manualOs) ? pending.manualOs : undefined,
+          os: pending.sourceFileId && !pending.anime && typeof pending.os === 'string' && /^[a-f0-9]{16}$/.test(pending.os) ? pending.os : undefined,
+          anime: pending.anime === true, movie: pending.movie, seriesId: pending.seriesId })
+        if (user && !pending.counted && !params.has('resumed') && !params.has('cancelled')) {
+          void retention({ action: 'second' })
+          try { sessionStorage.setItem('subtitlebot_pending_translation', JSON.stringify({ ...pending, counted: true })) } catch {}
+        }
+        if (params.get('resumed') === '1' && selection && user && pending.owner === user.uid) {
+          setResumed(true)
+          if(pending.sampleToken)track('sample_return')
+          track('draft_resumed', { model: pending.translationModel })
+          sessionStorage.removeItem(checkoutKey)
+          params.delete('resumed')
+          history.replaceState(history.state, '', location.pathname + '?' + params)
+        }
+        window.subtitleCount = parsed.length
+        setPreviewCues(parsed)
+        setSubtitleCount(parsed.length)
+      } catch {
+        if (running || stale) return
+        track('upload_error', { reason })
+        if (selection) {
+          setRestoreFailed(true)
+          for (const key of ['selection','resumed','cancelled']) params.delete(key)
+          params.set('manual', '1')
+          history.replaceState(history.state, '', location.pathname + '?' + params)
+        }
+      } finally {
+        if (!stale) {
+          setCheckingFile(false)
+          restoredOnce.current=true
+        }
       }
     }
-  }, [authLoading, user, isCs, tr])
+    void restore()
+    return ()=>{stale=true}
+  }, [authLoading, user?.uid, selectedFile])
 
   useEffect(() => {
     if (!selectedFile || draftUnavailable) return
@@ -425,13 +529,17 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
     }
   }, [selectedFile, sourceLanguage, targetLanguage, targetVariant, translationModel, draftUnavailable, user, seriesEnabled])
 
-  const handleTranslate = async () => {
+  const handleTranslate = async (full=false) => {
     if (requestInFlight.current || !selectedFile || !targetLanguage || !user || checking || insufficient) {
       return
     }
 
-    if (recovery) return
+    if (recovery || (full && (userCredits===null || userCredits<fullCost))) return
+    if(sample)track('sample_finish',{credits:fullCost,model:translationModel})
+    else if(trial && !full)track('sample_start',{lines:trial.count,model:translationModel})
+    restoringSample.current=false
     const attempt: Attempt = { token: requestId(), uid: user.uid, selection: draftId.current, at: Date.now() }
+    if(!full && freeTranslationAvailable)sampleToken.current=attempt.token
     rememberAttempt(attempt)
     if (!attempt.selection) {
       const params = new URLSearchParams(location.search)
@@ -439,6 +547,7 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
       history.replaceState(history.state, '', location.pathname + '?' + params)
     }
     requestInFlight.current = true
+    setDownloaded(false)
     if (resumed) track('resumed_start')
     setIsTranslating(true)
     setTranslationResult(null)
@@ -462,7 +571,9 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
       formData.append('file', selectedFile)
       formData.append('attempt', attempt.token)
       // Another tab may have used the shared free file since this quote.
-      if (freeTranslationAvailable) formData.append('maxCredits','0')
+      if(full || !freeTranslationAvailable)formData.append('full','1')
+      formData.append('maxCredits',String(!full && freeTranslationAvailable ? 0 : fullCost))
+      if(catalogContext?.os)formData.append('imported','1')
       formData.append('seriesContext', seriesEnabled ? 'on' : 'off')
       if (catalogContext?.seriesId) formData.append('seriesId', String(catalogContext.seriesId))
       if (catalogContext?.title) formData.append('publicTitle', catalogContext.title.slice(0, 120))
@@ -689,6 +800,7 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
       }
 
       const result: TranslationResult = {
+        sample: data.sample || undefined,
         review: data.review,
         contextFallback: data.contextFallback, seriesContext: data.seriesContext,
         id: data.jobId && data.jobId !== 'pending' ? data.jobId : undefined,
@@ -704,14 +816,28 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
       const duration = data.processingTimeMs || (Date.now() - (window.translationStartTime || Date.now()))
       setSeconds(Math.max(1, Math.round(duration / 1000)))
       try {
-        setPreviewCues(translatedContent ? SubtitleProcessor.parseSRT(translatedContent).slice(0, subtitleCount || undefined) : [])
+        const cues=translatedContent ? SubtitleProcessor.parseSRT(translatedContent).slice(0, data.sample?.count || data.subtitleCount || subtitleCount || undefined) : []
+        if(data.sample)cursor[1](firstLine(sourceCues.current,cues))
+        setPreviewCues(cues)
       } catch {
         // A missing preview must never prevent downloading a finished translation.
         setPreviewCues([])
       }
       setTranslationResult(result)
       setCreditRequest(n => n + 1)
-      if (resumed) track('resumed_done')
+      if(restoringSample.current && data.sample){
+        restoringSample.current=false
+        setFreeTranslationAvailable(false)
+        return
+      }
+      if(data.sample){
+        sampleToken.current=recovery?.token || sampleToken.current
+        track('sample_done',{lines:data.sample.count,model:translationModel})
+      }else if(sampleToken.current && data.paymentKind==='credits'){
+        track('sample_full',{credits:result.creditsUsed,model:translationModel})
+        sampleToken.current=''
+      }
+      if (resumed && !data.sample) track('resumed_done')
       if (data.paymentKind === 'free') setFreeTranslationAvailable(false)
       if (data.paymentKind === 'free') {
         const series = EPISODE_FILE_PATTERN.test(catalogContext?.title || selectedFile?.name || '')
@@ -719,15 +845,24 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
         analytics.freeTranslationCompleted(data.subtitleCount || subtitleCount || 0, data.targetLanguage || targetLanguage)
       }
       try {
+        const id=recovery?.selection || draftId.current
+        if(id) void import('@/lib/draft-transfer').then(m=>m.clearTransfer(id)).catch(()=>{})
         const key = 'subtitlebot_pending_translation'
         const draft = JSON.parse(sessionStorage.getItem(key) || 'null')
-        if (draft?.selection === (recovery?.selection || draftId.current)) sessionStorage.removeItem(key)
-        const params = new URLSearchParams(location.search)
-        for (const field of ['selection','resumed','cancelled','resume','manual','from','title','sourceLanguage']) params.delete(field)
-        history.replaceState(history.state, '', location.pathname + (params.size ? '?' + params : ''))
-      } catch {}
+        if (draft?.selection === (recovery?.selection || draftId.current)){
+          if(data.sample && sampleToken.current){
+            sessionStorage.setItem(key,JSON.stringify({...draft,sampleToken:sampleToken.current,owner:user?.uid}))
+          }else sessionStorage.removeItem(key)
+        }
+        if(!data.sample){
+          const params = new URLSearchParams(location.search)
+          for (const field of ['selection','resumed','cancelled','resume','manual','verifiedReturn','from','title','sourceLanguage']) params.delete(field)
+          history.replaceState(history.state, '', location.pathname + (params.size ? '?' + params : ''))
+        }
+      } catch { if(data.sample)setDraftUnavailable(true) }
 
       // Track successful translation completion
+      if (catalogContext?.manualOs) track('os_manual_done',{os:catalogContext.manualOs})
       searchStep(catalogContext?.finder,'done')
       analytics.translationCompleted(
         data.sourceLanguage || sourceLanguage,
@@ -777,7 +912,7 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
         setTargetLanguage(data.targetLanguage)
         setVariantChoice(data.targetVariant || '')
         setTranslationModel(data.translationModel === 'premium' ? 'premium' : 'standard')
-        setSubtitleCount(data.subtitleCount)
+        setSubtitleCount(data.sample?.total || data.subtitleCount)
         await handleTranslationComplete(data)
         track('recovery_done')
       } else {
@@ -826,6 +961,7 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
         setTimeout(() => URL.revokeObjectURL(url), 30000)
       }
       searchStep(catalogContext?.finder,'download')
+      if(sample)track('sample_download',{model:translationModel})
       setDownloaded(true)
     } catch (error) {
       console.error('Download failed:', error)
@@ -847,7 +983,8 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
         targetLanguage, targetVariant, aiService: 'google',
         translatedFileName: translationResult.translatedFileName || 'translated.srt',
       }))
-      if (selectedFile) sessionStorage.setItem('originalContent', await selectedFile.text())
+      if (sample) sessionStorage.setItem('originalContent',SubtitleProcessor.generateSRT(sourceCues.current.slice(0,sample.count)))
+      else if (selectedFile) sessionStorage.setItem('originalContent', await selectedFile.text())
       router.push(localPath(langPrefix + '/preview'))
     } catch {
       toast.error(isCs ? 'Náhled nelze otevřít. Stáhněte SRT.' : tr("Preview unavailable. Download your SRT instead."))
@@ -855,7 +992,7 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
   }
 
   const preview = (!completed || previewCues.length > 0) && (
-    <FilePreview key={(selectedFile?.name || 'empty') + String(completed)} cues={previewCues} done={completed} anime={catalogContext?.anime} />
+    <FilePreview cursor={sample?cursor:undefined} key={(selectedFile?.name || 'empty') + String(completed)} cues={previewCues} done={completed} anime={catalogContext?.anime} />
   )
 
   return (
@@ -881,19 +1018,25 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
                   <h2>{tr('Subtitle file')}</h2>
                   {!selectedFile && <a className="sb-help-link" href={localPath('/subtitles-search')}><Search size={16}/>{tr('Find subtitles')}</a>}
                 </div>
+                {selectedFile && selectedFile===nextFile.current && <p role="status" className="mb-3 text-sm font-medium">{tr('Next file ready. Your language and quality settings are saved.')}</p>}
+              {checkingFile && <p role="status">{tr('Restoring your file…')}</p>}
+                {returnHint==='signin' && !selectedFile && <div role="status" className="mb-3 space-y-2 text-sm">
+                  <p>{tr('Return to the original tab or sign in with the same account to recover this file.')}</p>
+                  <a className="inline-flex min-h-11 items-center font-semibold text-primary underline" href={localPath('/login?redirect='+encodeURIComponent(location.pathname+location.search))}>{tr('Sign In')}</a>
+                </div>}
                 {restoreFailed && !selectedFile && <p role="status" className="mb-3 text-sm text-amber-800 dark:text-amber-300">
-                  {tr('This file is no longer available. Please select it again.')}
+                  {returnHint==='expired' ? tr('The recovery link has expired. Choose the file again.') : tr('This file is no longer available. Please select it again.')}
                 </p>}
                 {catalogContext && !selectedFile && <p className="mb-3 text-sm text-muted-foreground">
                   <strong>{catalogContext.title}</strong> · {tr('Choose the saved subtitles from your Downloads folder.')}
                 </p>}
-                <FileUpload fallbackEncoding={sourceLanguage === 'auto' ? undefined : EncodingUtils.ENCODING_BY_LANGUAGE[sourceLanguage]?.[1]}
+                <FileUpload mediaTarget={targetLanguage} mediaModel={translationModel} mediaVariant={targetVariant} fallbackEncoding={sourceLanguage === 'auto' ? undefined : EncodingUtils.ENCODING_BY_LANGUAGE[sourceLanguage]?.[1]}
                   locale={locale} title={catalogContext?.title} count={subtitleCount}
-                  onFileSelect={handleFileSelect} onFileRemove={handleFileRemove} selectedFile={selectedFile} disabled={isTranslating} />
+                  onFileSelect={handleFileSelect} onFileRemove={handleFileRemove} selectedFile={selectedFile} disabled={isTranslating || checkingFile} />
                 {selectedFile && seriesRef(catalogContext?.title || selectedFile.name) && <div className="mt-3">
                   <SeriesMemoryOption enabled={seriesEnabled} onChange={setSeriesEnabled} disabled={isTranslating} />
                 </div>}
-                {resumed && selectedFile && <p role="status" className="mt-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
+                {(resumed || restoredAcrossTabs) && selectedFile && <p role="status" className="mt-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
                   {tr('Your file and settings are restored. Review the cost and start when ready.')}
                 </p>}
                 {draftUnavailable && !user && <p role="status" className="mt-3 text-sm text-amber-700 dark:text-amber-300">
@@ -929,9 +1072,9 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
                 <VariantPicker language={targetLanguage} value={targetVariant} onChange={value => { trace.variant(); setVariantChoice(value) }} />
               </section>
               {showSignup && <div className="mb-5 rounded-xl border bg-muted/40 p-3 sm:p-4">
-                <p className="font-semibold">{tr('First full translation free, including Premium')}</p>
+                <p className="font-semibold">{trial ? tr('Try a free 5-minute sample') : tr('This short file is free')}</p>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  {tr('No card needed. Review the settings before you start.')}
+                  {trial ? tr('Download the sample for free. Finish the full file with credits.') : tr('No card needed. Review the settings before you start.')}
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
                   <Button ref={trace.cta} className="h-auto min-h-12 flex-auto whitespace-normal rounded-xl py-2 text-base" onClick={() => {
@@ -945,8 +1088,9 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
               <fieldset className="sb-step">
                 <legend className="sb-step-label"><span>3</span>{tr('Translation quality')}</legend>
                 {!showSignup && !authLoading && (freeTranslationAvailable || !user) && (
-                  <p className="sb-trial-rate"><Check size={17} />{tr('First file free in either mode · 0 credits · No card needed')}</p>
+                  <p className="sb-trial-rate"><Check size={17} />{offered && !trial ? tr('This short file is free') : tr('5-minute sample · Standard or Premium · No card needed')}</p>
                 )}
+                {trial && <p className="mb-3 text-sm text-muted-foreground">{tr('Sample ends at %1. The prices below are for the full file.',trial.end.split(/[.,]/)[0])}</p>}
                 <QualityChoice value={translationModel} onChange={model => { trace.quality(model); setTranslationModel(model) }} count={subtitleCount} />
               </fieldset>
               {creditError && <p role="alert" className="text-sm text-destructive">
@@ -960,7 +1104,7 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
                       preserveTab={!selectedFile || draftUnavailable} className="min-h-11 bg-transparent px-1 text-primary underline hover:bg-transparent"/>
                 </div>}
               {insufficient && userCredits !== null && estimatedCost !== null && (
-                <FileOffer source="translator" balance={userCredits} cost={estimatedCost} preserveTab={draftUnavailable}
+                <FileOffer continuing={!!selectedFile && selectedFile===nextFile.current} source="translator" balance={userCredits} cost={estimatedCost} preserveTab={draftUnavailable}
                   episodes={EPISODE_FILE_PATTERN.test(catalogContext?.title || selectedFile?.name || '')} />
               )}
             </>}
@@ -985,21 +1129,51 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
             {translationResult?.status === 'completed' ? (
               <div className="sb-ready space-y-3">
                 <div role="status" className="space-y-1">
-                  <h1 className="sb-subhead">{tr('Your subtitles are ready')}</h1>
+                  <h1 className="sb-subhead">{sample ? tr('Your free sample is ready') : tr('Your subtitles are ready')}</h1>
                   <p className="font-medium [overflow-wrap:anywhere]"><bdi>{catalogContext?.title || translationResult.originalFileName}</bdi></p>
                   <p className="text-sm text-muted-foreground">
                     {sourceLanguage === 'auto' ? tr('Detect automatically') : languageName(sourceLanguage, uiLocale)}
-                    {' → '}{languageName(targetLanguage, uiLocale)} · {tr('Subtitles: %1', subtitleCount || 0)} · {tr('%1 seconds', seconds)}
+                    {' → '}{languageName(targetLanguage, uiLocale)} · {sample ? (translationModel==='premium'?'Premium':'Standard') : tr('Subtitles: %1', subtitleCount || 0)}
+                    {!sample && <> · {tr('%1 seconds', seconds)}</>}
                   </p>
                 </div>
+                {sample && <>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-1 text-sm font-medium">
+                      <span>{tr('%1 of %2 subtitles translated',sample.count.toLocaleString(uiLocale),sample.total.toLocaleString(uiLocale))}</span>
+                      <bdi dir="ltr" className="font-mono text-xs">{sample.end.split(/[.,]/)[0]}</bdi>
+                    </div>
+                    <Progress value={100*sample.count/sample.total} className="h-1.5 [&>div]:bg-primary" aria-label={tr('Translation progress')}/>
+                  </div>
+                  <SampleLines cursor={cursor} original={sourceCues.current} translated={previewCues} />
+                </>}
                 <Button
+                  variant={sample?'outline':'default'}
                   onClick={handleDownload}
                   className="flex h-auto min-h-12 w-full items-center justify-center gap-2 whitespace-normal rounded-xl text-base"
                   size="lg"
                 >
                   <Download className="h-5 w-5" />
-                  {phone ? tr("Download SRT") : tr("Download Translated Subtitles")}
+                  {sample ? tr('Download sample SRT') : phone ? tr("Download SRT") : tr("Download Translated Subtitles")}
                 </Button>
+                {sample && <>
+                  {!selectedFile ? <p role="status">{tr('This file is no longer available. Please select it again.')}</p>
+                    : creditError ? <button className="min-h-11 underline" onClick={()=>setCreditRequest(n=>n+1)}>{tr('Could not check your balance.')} {tr('Try again')}</button>
+                    : checking || userCredits===null ? <p role="status">{tr('Checking account…')}</p>
+                    : userCredits<fullCost ? <FileOffer sample source="translator" cost={fullCost} balance={userCredits} preserveTab={draftUnavailable}/>
+                    : <div className="space-y-2 rounded-xl border border-primary/25 bg-primary/5 p-4">
+                      <p className="text-sm">{tr('Balance')} · {creditText(userCredits,uiLocale,tr)}</p>
+                      <Button type="button" ref={trace.cta} className="h-auto min-h-12 w-full gap-2 whitespace-normal rounded-xl" onClick={()=>handleTranslate(true)}>
+                        {tr('Finish translation · %1',creditText(fullCost,uiLocale,tr))}<ArrowRight size={18} className="shrink-0 rtl:rotate-180"/>
+                      </Button>
+                    </div>}
+                </>}
+                {!sample && downloaded && translationResult.paymentKind==='free' && <ContinueAfterFree
+                  balance={checking ? null : userCredits} hideOffer={hideOffer} seriesId={catalogContext?.seriesId}
+                  onFile={handleFileSelect} source={sourceLanguage} target={targetLanguage} variant={targetVariant}
+                  model={translationModel} count={subtitleCount || 0} title={catalogContext?.title}
+                  seriesEnabled={seriesEnabled} anime={catalogContext?.anime}
+                  encoding={sourceLanguage==='auto'?undefined:EncodingUtils.ENCODING_BY_LANGUAGE[sourceLanguage]?.[1]} />}
                 {phone && <MobileResult locale={locale} result={translationResult} outcome={() => ({ ...trace.outcome(), ...imported })} />}
 
                 {phone && preview && <details className="sb-inline-preview">
@@ -1069,7 +1243,7 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
                   </Button>
                 </div>
 
-                <AfterTranslation anime={catalogContext?.anime} seriesEnabled={seriesEnabled} seriesId={catalogContext?.seriesId} source={sourceLanguage} target={targetLanguage} variant={targetVariant}
+                <AfterTranslation sample={!!sample} hideOffer={hideOffer} onOfferHidden={setHideOffer} anime={catalogContext?.anime} seriesEnabled={seriesEnabled} seriesId={catalogContext?.seriesId} source={sourceLanguage} target={targetLanguage} variant={targetVariant}
                   model={translationModel} count={subtitleCount || 0} title={catalogContext?.title} job={translationResult.id}
                   filename={translationResult.originalFileName || ''} balance={checking ? null : userCredits} downloaded={downloaded}
                   free={translationResult.paymentKind === 'free'} onNew={handleFileRemove} onEdit={openEditor} />
@@ -1099,11 +1273,15 @@ export function TranslationInterface({ locale = 'en', onResult }: TranslationInt
                   : !user ? (isCs ? 'Registrovat a přeložit' : tr("Sign up to translate"))
                   : !user.emailVerified ? (isCs ? 'Ověřit e-mail' : tr("Verify email to start"))
                   : insufficient ? (isCs ? 'Nedostatek kreditů' : tr("Insufficient Credits"))
-                  : estimatedCost === 0 ? (isCs ? 'Přeložit zdarma' : tr("Translate for free"))
+                  : estimatedCost === 0 ? (trial ? tr('Translate free sample') : tr('Translate for free'))
                   : (isCs ? 'Spustit překlad' : tr("Start translation"))}
               </Button>
             )}
 
+            {!completed && !recovery && !isTranslating && trial && user?.emailVerified && userCredits!==null && userCredits>=fullCost && targetLanguage &&
+              <Button variant="outline" type="button" className="mt-2 h-auto min-h-11 w-full whitespace-normal" onClick={()=>handleTranslate(true)}>
+                {tr('Finish translation · %1',creditText(fullCost,uiLocale,tr))}
+              </Button>}
             {translationResult?.status === 'error' && (
               <div ref={errorRef} role="alert" className="scroll-mt-20 p-4 bg-destructive/10 border border-destructive/20 rounded-lg">
                 <div className="flex items-center gap-2 text-destructive">

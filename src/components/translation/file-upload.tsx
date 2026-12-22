@@ -1,7 +1,9 @@
 'use client'
 import { useSite } from '@/i18n/client'
 
-import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { passMedia } from '@/lib/media-transfer'
+import { useEffect, useRef, useState } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { FileArchive, FileText, FolderOpen, Upload, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -18,13 +20,23 @@ interface FileUploadProps {
   locale: 'en' | 'cs'
   fallbackEncoding?: string
   title?: string
+  secondary?: boolean
+  mediaTarget?:string
+  mediaModel?:'standard'|'premium'
+  mediaVariant?:string
+  compactLabel?: string
+  onBrowse?: () => void
   count: number | null
 }
 
 type Choices = Awaited<ReturnType<typeof subtitleArchive>>
 
-export function FileUpload({ onFileSelect, selectedFile, onFileRemove, disabled, locale, count, title, fallbackEncoding }: FileUploadProps) {
-  const { tr } = useSite()
+export function FileUpload({ onFileSelect, selectedFile, onFileRemove, disabled, locale, count, title, fallbackEncoding, compactLabel, onBrowse, secondary, mediaTarget, mediaModel, mediaVariant }: FileUploadProps) {
+  const { tr, localPath } = useSite()
+  const router = useRouter()
+  const next=!!onBrowse
+  const awaiting=useRef(false)
+  const [media,setMedia]=useState<File>()
 
   const cs = locale === 'cs'
   const [busy, setBusy] = useState(false)
@@ -34,6 +46,7 @@ export function FileUpload({ onFileSelect, selectedFile, onFileRemove, disabled,
   async function choose(input: File | Choices[number]) {
     setBusy(true)
     setError('')
+    setMedia(undefined)
     try {
       let file: File
       if ('read' in input) {
@@ -42,6 +55,7 @@ export function FileUpload({ onFileSelect, selectedFile, onFileRemove, disabled,
         const { subtitleArchive } = await import('@/lib/subtitle-archive')
         const entries = await subtitleArchive(input)
         if (entries.length > 1) {
+          if(next)track('continue_archive')
           setChoices(entries)
           return
         }
@@ -54,6 +68,13 @@ export function FileUpload({ onFileSelect, selectedFile, onFileRemove, disabled,
       setChoices([])
     } catch (failure) {
       const code = failure instanceof Error ? failure.message : ''
+      if(code==='media' && input instanceof File) {
+        if(next)track('continue_media')
+        setMedia(input)
+        track('generation_offer',{from:'translator'})
+        return
+      }
+      if(next)track('continue_invalid',{reason:['size','many','empty','encoding','format','invalid','archive','image'].includes(code)?code:'other'})
       track('upload_error', { reason: ['size','many','empty','format','invalid','media','image','encoding','archive'].includes(code) ? code : 'other' })
       const messages: Record<string, string> = {
         media: tr('This is a media file. Look for an SRT or ZIP in Downloads.'),
@@ -74,13 +95,26 @@ export function FileUpload({ onFileSelect, selectedFile, onFileRemove, disabled,
   }
 
   // Some phone file pickers hide .srt files when filtered by MIME type.
-  const { getRootProps, getInputProps, isDragActive, open } = useDropzone({
+  const { getRootProps, getInputProps, isDragActive, open, inputRef } = useDropzone({
     multiple: false, noClick: true, noKeyboard: true, disabled: disabled || busy,
     onDrop: files => {
+      awaiting.current=false
+      if(next)track(files.length===1?'continue_selected':'continue_invalid')
       if (files.length === 1) void choose(files[0])
       else setError(cs ? 'Vyberte jeden soubor.' : tr("Choose one file at a time."))
     },
   })
+
+  useEffect(()=>{
+    const input=inputRef.current
+    if(!next||!input)return
+    function cancel(){
+      if(awaiting.current)track('continue_cancel')
+      awaiting.current=false
+    }
+    input.addEventListener('cancel',cancel)
+    return ()=>input.removeEventListener('cancel',cancel)
+  },[next,inputRef,choices.length,selectedFile])
 
   if (selectedFile) return (
     <div className="flex items-center gap-3 rounded-xl border bg-muted/40 py-2 pl-3 pr-1 sm:p-4">
@@ -119,15 +153,31 @@ export function FileUpload({ onFileSelect, selectedFile, onFileRemove, disabled,
       ) : (
         <div {...getRootProps()}>
           <input {...getInputProps()} />
-          <button type="button" disabled={disabled || busy} onClick={open}
+          {compactLabel ? <Button type="button" variant={secondary?'outline':'default'} disabled={disabled || busy} className="h-auto min-h-11 w-full gap-2 whitespace-normal rounded-xl"
+            onClick={()=>{awaiting.current=true;onBrowse?.();open()}}>
+            <Upload size={17} className="shrink-0"/>{busy ? tr('Opening…') : compactLabel}
+          </Button> : <button type="button" disabled={disabled || busy} onClick={open}
             className={cn('sb-drop', isDragActive && 'is-dragging')}>
             <Upload size={30} strokeWidth={1.7} />
             <strong>{tr('Drop a subtitle file here')}</strong>
             <small>{tr("SRT, VTT, ASS, SSA, SUB, SBV, TXT, ZIP · 10 MB")}</small>
             <span className="sb-primary">{busy ? tr('Opening…') : tr('Choose subtitles')}</span>
-          </button>
+          </button>}
         </div>
       )}
+      {media && <div className="mt-3 space-y-3 rounded-xl border bg-muted/40 p-3 text-start">
+        <p role="status" className="text-sm">{tr('This file contains media. Create subtitles from the audio without choosing the file again.')}</p>
+        <Button type="button" className="h-auto min-h-11 w-full whitespace-normal rounded-xl" onClick={()=>{
+          const p=new URLSearchParams({from:'translator'})
+          if(mediaTarget)p.set('targetLanguage',mediaTarget)
+          if(mediaModel)p.set('translationModel',mediaModel)
+          if(mediaVariant)p.set('targetVariant',mediaVariant)
+          passMedia(media)
+          track('generation_click',{from:'translator'})
+          router.push(localPath('/generate-subtitles?'+p))
+        }}>{tr('Create subtitles from video')}</Button>
+        <p className="text-xs text-muted-foreground">{tr('Video stays on your device. Only audio is sent after you confirm.')}</p>
+      </div>}
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
     </div>
   )

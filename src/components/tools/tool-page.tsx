@@ -38,9 +38,9 @@ export function ToolPage({ lang, tool }: { lang?: string; tool: ToolDefinition }
         <aside className="mt-8 flex flex-col gap-4 rounded-xl border border-primary/15 bg-primary/5 p-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-bold text-lg mb-1 flex items-center gap-2"><Languages className="h-5 w-5 text-primary" />{isCs ? 'Potřebujete titulky v jiném jazyce?' : tr("Need this subtitle in another language?")}</h2>
-            <p className="text-sm text-muted-foreground">{isCs ? 'AI přeloží celý soubor a zachová časování. První soubor je zdarma, bez karty.' : tr("Our AI translates the whole file and keeps the timing. Your first file is free, no card needed.")}</p>
+            <p className="text-sm text-muted-foreground">{isCs ? 'AI přeloží celý soubor a zachová časování. Prvních 5 minut je zdarma, bez karty.' : tr("Translate into 94 languages with the timing intact. Try 5 minutes free.")}</p>
           </div>
-          <Link href={localPath(`${prefix}/translate?from=tool-${tool.mode}`)} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90">{isCs ? 'Přeložit první soubor zdarma' : tr("Translate first file free")} <ArrowRight className="h-4 w-4" /></Link>
+          <Link href={localPath(`${prefix}/translate?from=tool-${tool.mode}`)} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground hover:bg-primary/90">{isCs ? 'Vyzkoušet 5 minut zdarma' : tr("Try a free 5-minute sample")} <ArrowRight className="h-4 w-4" /></Link>
         </aside>
         <section className="mt-14 grid gap-10 md:grid-cols-2">
           <div><h2 className="text-2xl font-bold mb-5">{isCs ? 'Jak nástroj použít' : tr("How to use this tool")}</h2><ol className="space-y-4">{tool.steps.map((step, index) => <li key={step} className="flex gap-4"><span className="w-8 h-8 shrink-0 rounded-full bg-primary text-primary-foreground flex items-center justify-center font-bold">{index + 1}</span><span className="pt-1">{step}</span></li>)}</ol></div>

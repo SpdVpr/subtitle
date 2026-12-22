@@ -32,7 +32,9 @@ export default function CzechPrivacyPage() {
         {/* Introduction */}
         <Card className="mb-8">
           <CardHeader><CardTitle>Registrace a hodnocení</CardTitle></CardHeader>
-          <CardContent>Pro ochranu před opakovaným využíváním prvního souboru zdarma porovnáváme registrační e-mail, IP adresu a otisk prohlížeče. U rychlého hodnocení ukládáme službu, jazyk, typ zařízení a případný důvod. Komentář k hodnocení propojíme s účtem jen na vaši žádost o odpověď.</CardContent>
+          <CardContent>Pro obnovu videa se v prohlížeči až na 24 hodin ukládají otisky souboru a postup zpracování. U hodnocení můžeme uložit krok, technickou chybu, anonymní kód pokusu a čas poslední změny. Hlášení o stažení může obsahovat číslo verze a veřejnou cestu k jejímu detailu na OpenSubtitles. Pro průběh platby měříme anonymní číslo pokusu, zařízení, zdroj, balíček a jednotlivé kroky bez údajů o kartě. Pro tyto funkce neukládáme název místního souboru ani video.</CardContent>
+          <CardContent>Pro návrat po platbě si prohlížeč uchová původní titulky. Přeložený začátek a kontext můžete na svém účtu znovu využít po dobu 48 hodin. Dočasné kopie po vypršení platnosti odstraní pravidelný úklid. Opakované překlady měříme pomocí otisků obsahu. Jiné účty vaši ukázku využít nemohou.</CardContent>
+          <CardContent>Pro ochranu před opakovaným využíváním bezplatné nabídky porovnáváme registrační e-mail, IP adresu a otisk prohlížeče. U rychlého hodnocení ukládáme službu, jazyk, typ zařízení a případný důvod. Komentář k hodnocení propojíme s účtem jen na vaši žádost o odpověď.</CardContent>
         </Card>
         <Card className="mb-8">
           <CardHeader><CardTitle>Přepis zvuku</CardTitle></CardHeader>
@@ -142,6 +144,7 @@ export default function CzechPrivacyPage() {
           </CardHeader>
           <CardContent className="prose prose-sm max-w-none dark:prose-invert">
             <ul>
+              <li>Během ověřování e-mailu může tento prohlížeč uchovat jednu šifrovanou zálohu titulků pro obnovu po dobu 30 minut. Použijte stejný účet i prohlížeč. Obnova nespustí překlad.</li>
               <li><strong>Nahrané soubory:</strong> Smazány do 24 hodin po zpracování</li>
               <li><strong>Přeložené soubory:</strong> Uchovány 30 dní pro stažení</li>
               <li><strong>Informace o účtu:</strong> Uchovány dokud neodstraníte účet</li>

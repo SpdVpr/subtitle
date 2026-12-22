@@ -19,8 +19,8 @@ export function AIOptimizedMeta({
   const content = {
     en: {
       home: {
-        title: "SubtitleBot - AI Subtitle Translation | First File Free",
-        description: "Professional AI subtitle translator supporting 100+ languages. First complete subtitle file free, with no card or subscription.",
+        title: "SubtitleBot - AI Subtitle Translation | Free 5-Minute Sample",
+        description: "Professional AI subtitle translator supporting 100+ languages. Free 5-minute subtitle sample, with no card or subscription.",
         keywords: "AI subtitle translation, SRT translator, video subtitles, Google Gemini AI translation, multilingual subtitles, subtitle converter, free subtitle translation, professional subtitle service"
       },
       translate: {
@@ -45,7 +45,7 @@ export function AIOptimizedMeta({
       },
       pricing: {
         title: "Pricing | AI Subtitle Translation Credits | No Subscription | SubtitleBot",
-        description: "Translate the first complete subtitle file free in either quality. Then use pay-as-you-go credits that never expire.",
+        description: "Try a free 5-minute subtitle sample in either quality. Then use pay-as-you-go credits that never expire.",
         keywords: "subtitle translation pricing, AI translation credits, no subscription, pay per use, free credits, subtitle translation cost"
       },
       about: {
@@ -56,8 +56,8 @@ export function AIOptimizedMeta({
     },
     cs: {
       home: {
-        title: "SubtitleBot - AI Překlad Titulků | První Soubor Zdarma",
-        description: "Profesionální AI překladač titulků ve 100+ jazycích. První kompletní soubor titulků zdarma, bez karty a předplatného.",
+        title: "SubtitleBot - AI Překlad Titulků | 5 minut překladu zdarma",
+        description: "Profesionální AI překladač titulků ve 100+ jazycích. Prvních 5 minut překladu zdarma, bez karty a předplatného.",
         keywords: "AI překlad titulků, SRT překladač, video titulky, Google Gemini AI překlad, vícejazyčné titulky, konvertor titulků, zdarma překlad titulků, profesionální služba titulků"
       },
       translate: {
@@ -82,7 +82,7 @@ export function AIOptimizedMeta({
       },
       pricing: {
         title: "Ceník | AI Překlad Titulků Kredity | Bez Předplatného | SubtitleBot",
-        description: "První kompletní soubor přeložte zdarma ve Standard nebo Premium kvalitě. Potom používejte kredity bez předplatného a bez expirace.",
+        description: "Vyzkoušejte 5 minut zdarma ve Standardu i Premium. Potom používejte kredity bez předplatného a bez expirace.",
         keywords: "ceník překladu titulků, AI překladové kredity, bez předplatného, platba za použití, zdarma kredity, cena překladu titulků"
       },
       about: {

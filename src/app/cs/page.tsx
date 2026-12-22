@@ -4,7 +4,7 @@ import { alternates } from '@/i18n/site'
 
 export const metadata: Metadata = {
   title: { absolute: "SubtitleBot – Hledání, překlad a tvorba titulků" },
-  description: "Najděte titulky, přeložte je do jednoho z 94 jazyků nebo je vytvořte ze zvuku videa. První soubor zdarma, ať už vyberete titulky nebo video.",
+  description: "Najděte titulky, přeložte je do jednoho z 94 jazyků nebo je vytvořte ze zvuku videa. Vyzkoušejte 5 minut překladu zdarma.",
   keywords: [
     "AI překlad titulků",
     "SRT překladač",

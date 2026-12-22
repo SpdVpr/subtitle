@@ -162,6 +162,8 @@ async function translateBatchResilient(
 }
 
 export class PremiumTranslationService {
+  plan: ContextPlan | null = null
+  draft?: SeriesNotes
   contextFallback = false
   contribution: Contribution | null = null
   constructor(private readonly mode: 'standard' | 'premium' = 'premium', private readonly meter?: Meter) {}
@@ -190,6 +192,7 @@ export class PremiumTranslationService {
     fileName?: string,
     progressCallback?: ProgressCallback,
     series?: { episode?: number; notes?: SeriesNotes },
+    range?: { until?: number; prefix?: string[]; plan?: ContextPlan | null; draft?: SeriesNotes },
   ): Promise<SubtitleEntry[]> {
     this.contextFallback = false
     this.contribution = null
@@ -205,9 +208,13 @@ export class PremiumTranslationService {
       } catch { /* The subscriber may have closed the stream. */ }
     }
     progress('initializing', 0, 'Starting translation')
-    let plan: ContextPlan | null = null
-    let draft: SeriesNotes | undefined
-    if (premium || series?.episode) {
+    // Plan against the whole story even when translating only its opening.
+    const until = range?.until ?? entries.length
+    const prefix = range?.prefix ?? []
+    if (until<1 || until>entries.length || prefix.length>=until) throw Error('Invalid subtitle range')
+    let plan = range?.plan ?? null
+    let draft = range?.draft
+    if ((premium || series?.episode) && !plan) {
       const hint = titleHint(fileName)
       const sample = dialogueSample(entries, premium ? 18000 : 4500)
       progress('analyzing', 10, 'Analyzing file', {
@@ -251,8 +258,10 @@ export class PremiumTranslationService {
       })
     }
 
+    this.plan = plan
+    this.draft = draft
     const size = premium ? 25 : 30
-    const batches = Math.ceil(entries.length / size)
+    const batches = Math.ceil((until-prefix.length) / size)
     const concurrency = Math.min(Math.max(3, Math.floor(batches / 3)), premium ? 5 : 6)
     const ctx: BatchContext = {
       buildPrompt: (numbered, count, start) => batchPrompt(entries, start, count, numbered, source, target, plan, targetLanguage,
@@ -260,22 +269,22 @@ export class PremiumTranslationService {
       generate: prompt => generate({ meter: this.meter, model: 'flash', prompt, thinkingLevel: premium ? 'low' : 'minimal' }),
       budget: { remaining: RETRY_BUDGET_PER_JOB },
     }
-    const translated: SubtitleEntry[] = []
+    const translated: SubtitleEntry[] = prefix.map((text,i)=>({...entries[i], text}))
     const offset = premium || series?.episode ? 55 : 10
     progress('translating', offset, 'Translating dialogue')
     for (let first = 0; first < batches; first += concurrency) {
       const pending = Array.from({ length: Math.min(concurrency, batches - first) }, (_, index) => {
-        const start = (first + index) * size
-        return translateBatchResilient(entries.slice(start, start + size), start + 1, ctx)
+        const start = prefix.length + (first + index) * size
+        return translateBatchResilient(entries.slice(start, Math.min(start + size,until)), start + 1, ctx)
       })
       // Promise.all retains input order even if later scenes finish first.
       for (const batch of await Promise.all(pending)) translated.push(...batch)
-      const percent = offset + translated.length / entries.length * (95 - offset)
-      progress('translating', percent, 'Translated ' + translated.length + '/' + entries.length + ' subtitles')
+      const percent = offset + translated.length / until * (95 - offset)
+      progress('translating', percent, 'Translated ' + translated.length + '/' + until + ' subtitles')
     }
     progress('finalizing', 96, 'Checking translated subtitles')
-    if (translated.length !== entries.length) throw new Error('Incomplete translation')
-    if (series?.episode) this.contribution = learnEpisode(series.episode, draft, entries, translated)
+    if (translated.length !== until) throw new Error('Incomplete translation')
+    if (series?.episode && until===entries.length) this.contribution = learnEpisode(series.episode, draft, entries, translated)
     progress('completed', 100, 'Translation completed')
     return translated
   }

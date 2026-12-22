@@ -36,7 +36,10 @@ const scope = 'spdvprs-projects'
 
 function vercel(args) {
   const result = spawnSync('npx', ['--yes', 'vercel@69.5.1', ...args], {
-    cwd: staging, encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'], shell: process.platform === 'win32',
+    // inspect --json includes every generated route and exceeds Node's default 1 MiB.
+    maxBuffer: 32 * 1024 * 1024,
+    cwd: args[0] === 'deploy' ? staging : root,
+    encoding: 'utf8', stdio: ['inherit', 'pipe', 'inherit'], shell: process.platform === 'win32',
   })
   if (result.error) throw result.error
   if (result.status !== 0) throw new Error(`Vercel ${args[0]} failed: ${result.stdout}`)

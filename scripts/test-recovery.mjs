@@ -77,6 +77,9 @@ modules['@/lib/premium-translation-service']={PremiumTranslationService:class {
  }
 }}
 const api = load('app/api/translation-history/recover/route')
+modules['node:crypto']=crypto
+modules['@/lib/subtitle-sample']=load('lib/subtitle-sample')
+modules['@/lib/subtitle-sample-server']=load('lib/subtitle-sample-server')
 const stream = load('app/api/translate-stream/route')
 const probe = () => api.POST(new Request('https://example.test',{method:'POST',body:JSON.stringify({attempt:token})}))
 const form = new FormData()
@@ -246,3 +249,101 @@ assert.equal(docs.get('users/'+uid).creditsBalance,0)
 await assert.rejects(translateGenerated({...included,model:'standard'},send),/limit/)
 assert.equal(docs.get('users/'+uid).creditsBalance,0)
 console.log('First video → exact transcript → one free Premium translation with zero balance passed')
+
+// Paid and preview requests go through the real routes, credit reservation,
+// bilingual plan and numbered batches, with only AI and persistence substituted.
+const {subtitleSample}=modules['@/lib/subtitle-sample']
+const time=i=>new Date(i*1000).toISOString().slice(11,23).replace('.',',')
+const cues=(n,step=5,origin=0)=>Array.from({length:n},(_,i)=>({
+  index:i+1,startTime:time(origin+i*step),endTime:time(origin+i*step+2),text:'Line '+(i+1)
+}))
+assert.equal(subtitleSample(cues(60)),null)
+assert.equal(subtitleSample(cues(61)).count,60)
+assert.equal(subtitleSample(cues(80,29)).count,20)
+assert.equal(subtitleSample(cues(80,60)).count,10)
+assert.equal(subtitleSample(cues(70,5,3600)).count,60)
+assert.equal(subtitleSample(cues(90,5,300)).count,20)
+assert.equal(subtitleSample(cues(1)),null)
+const simple=load('app/api/translate-simple/route')
+let operations=[],batches=[],plans=0
+modules['@/lib/series-store'].openSeries=async()=>undefined
+modules['@/lib/ai-usage-server'].measureTranslation=quality=>{
+  const op={quality,provider:'gateway'};operations.push(op);return op
+}
+modules['@/lib/llm'].generate=async({model,prompt})=>{
+ if(model==='pro'){
+   plans++
+   return {text:JSON.stringify({title:'Night Train',plot:'A late arrival',characters:['Conductor'],style:'dry humour'})}
+ }
+ const input=prompt.split('\n\n').at(-1).split('\n')
+ batches.push(input.length)
+ return {text:input.map(line=>line.replace('Line ','Línea ')).join('\n')}
+}
+const proc=modules['@/lib/subtitle-processor'].SubtitleProcessor
+const actual=proc.generateSRT(cues(130))
+async function requestFile(route,model,raw,attempt,full=false,max='0'){
+ const f=new FormData()
+ f.set('file',new File([raw],'Night.Train.2026.srt'))
+ f.set('targetLanguage','es');f.set('sourceLanguage','en');f.set('translationModel',model)
+ f.set('attempt',attempt)
+ if(max!==null)f.set('maxCredits',max)
+ if(full)f.set('full','1')
+ const res=await route.POST(new Request('https://example.test',{method:'POST',body:f}))
+ if(route===simple)return res.json()
+ const payload=(await res.text()).split('\n').filter(l=>l.startsWith('data: ')).map(l=>JSON.parse(l.slice(6)))
+ return payload.find(l=>l.type==='result'||l.type==='error')
+}
+for(const [model,route] of [['premium',stream],['standard',simple]]){
+ uid='preview-'+model
+ const cost=getTranslationCredits(130,model)
+ docs.set('users/'+uid,{creditsBalance:0})
+ batches=[];plans=0
+ const attempt=crypto.randomUUID()
+ const start=await requestFile(route,model,actual,attempt)
+ assert.equal(start.paymentKind,'free',JSON.stringify(start))
+ assert.deepEqual(start.sample,{count:60,total:130,end:'00:04:57,000'})
+ assert.match(start.translatedFileName,/\.preview\.srt$/)
+ assert.equal(proc.parseSRT(start.translatedContent).length,60)
+ assert(!start.translatedContent.includes('Línea 61'))
+ assert.equal(operations.at(-1).file.stage,'sample')
+ const sampleCost=operations.at(-1)
+ assert.equal(docs.get('users/'+uid).creditsBalance,0)
+ const lost=await api.POST(new Request('https://example.test',{method:'POST',body:JSON.stringify({attempt})}))
+ assert.deepEqual((await lost.json()).sample,start.sample)
+ assert.equal((await requestFile(simple,model,actual,attempt)).code,'ATTEMPT_EXISTS')
+ assert.equal((await requestFile(simple,model,actual,crypto.randomUUID())).code,'TRANSLATION_LIMIT')
+ assert.equal((await requestFile(simple,model,actual,crypto.randomUUID(),true,null)).code,'TRANSLATION_LIMIT')
+ assert.equal((await requestFile(simple,model,actual,crypto.randomUUID(),true,String(cost))).code,'INSUFFICIENT_CREDITS')
+ const saved=[...docs.values()].find(d=>d?.scope&&d.prefix&&!d.expires?.toMillis)
+ assert(saved)
+ const expiry=+saved.expires
+ saved.expires={toMillis:()=>expiry}
+ docs.set('users/'+uid,{freeTranslationUsed:true,creditsBalance:500})
+ const doneId=crypto.randomUUID()
+ const completed=await requestFile(route,model,actual,doneId,true,String(cost))
+ assert.equal(completed.paymentKind,'credits',JSON.stringify(completed))
+ assert.equal(operations.at(-1).file.reused,true)
+ assert.equal(operations.at(-1).file.language,sampleCost.file.language)
+ assert.notEqual(operations.at(-1).file.config,sampleCost.file.config)
+ assert.equal(plans,model==='premium'?1:0)
+ assert.equal(batches.reduce((a,b)=>a+b,0),130)
+ assert(!completed.sample)
+ assert(!completed.translatedFileName.includes('.preview.'))
+ const final=proc.parseSRT(completed.translatedContent)
+ assert.deepEqual(final.slice(0,60),proc.parseSRT(start.translatedContent))
+ assert.equal(final[60].text,'Línea 61')
+ assert.equal(final[60].startTime,'00:05:00,000')
+ assert.equal(final[129].text,'Línea 130')
+ assert.equal((await requestFile(simple,model,actual,doneId,true,String(cost))).code,'ATTEMPT_EXISTS')
+ assert.equal(docs.get('users/'+uid).creditsBalance,500-cost)
+ const changed=await requestFile(simple,model,actual.replace('Line 130','Line 131'),crypto.randomUUID(),true,String(cost))
+ assert.equal(changed.paymentKind,'credits')
+ assert.equal(operations.at(-1).file.reused,false)
+ assert.notEqual(operations.at(-1).file.language,sampleCost.file.language)
+ uid='other-'+model
+ docs.set('users/'+uid,{creditsBalance:500})
+ await requestFile(simple,model,actual,crypto.randomUUID(),true,String(cost))
+ assert.equal(operations.at(-1).file.reused,false)
+ assert.equal(docs.get('users/'+uid).creditsBalance,500-cost)
+}
+console.log('Full and preview SRTs, both routes, Premium context, continuation, retry, ownership, changed input, and exact single debit passed')

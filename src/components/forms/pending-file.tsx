@@ -28,6 +28,7 @@ export function PendingFile() {
     <div className="min-w-0">
       <strong className="block truncate"><bdi>{file.name}</bdi>{file.language && ' → ' + languageName(file.language, uiLocale)}</strong>
       <p>{tr('Your file will be ready when you return. You choose when to start.')}</p>
+      <details className="mt-1 text-xs"><summary className="cursor-pointer underline">{tr('File recovery after registration')}</summary><p className="mt-2">{tr('During email verification, this browser can keep one encrypted subtitle draft for recovery for 30 minutes. Use the same account and browser. Recovery does not start a translation.')}</p></details>
     </div>
   </div>
 }

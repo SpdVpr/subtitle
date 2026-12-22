@@ -86,7 +86,7 @@ export function StructuredData({ locale = 'en', uiLocale = locale, page = 'home'
         url: `${baseUrl}${prefix}/pricing`,
         price: '0',
         priceCurrency: 'USD',
-        description: isCs ? 'První kompletní soubor titulků zdarma' : 'First complete subtitle file free',
+        description: isCs ? 'Prvních 5 minut překladu zdarma' : 'Free 5-minute subtitle sample',
       },
       publisher: { '@id': organizationId },
     },

@@ -7,8 +7,8 @@ import type { FinderReport } from '@/lib/traffic/finder'
 import { fmt, languageName, Panel, pct } from './traffic-ui'
 
 const tabs = {terms:'Hledané výrazy',titles:'Filmy a seriály',issues:'Bez shody',variants:'Varianty a opravy',languages:'Jazyky',origins:'Odkud hledali'}
-const origins:Record<string,string> = {typed:'Ruční zadání',link:'Odkaz / uložené',suggestion:'Oprava',choice:'Výběr dílu',anime:'Přechod z anime',shelf:'Tip na anime',english:'Přejít na angličtinu'}
-const sorts = {searches:'Hledání',noResults:'Prázdné',loose:'Nepřesné',offered:'Nabídka AI',external:'Otevření zdroje',imported:'Načteno',started:'Spuštěno',
+const origins:Record<string,string> = {premiere:'Filmové novinky',next_episode:'Další epizoda po překladu',next_search:'Další hledání po překladu',typed:'Ruční zadání',link:'Odkaz / uložené',suggestion:'Oprava',choice:'Výběr dílu',anime:'Přechod z anime',shelf:'Tip na anime',english:'Přejít na angličtinu'}
+const sorts = {searches:'Hledání',noResults:'Prázdné',loose:'Nepřesné',offered:'Nabídka AI',ownFile:'Vlastní soubor',video:'Přechod k videu',external:'Otevření zdroje',imported:'Načteno',started:'Spuštěno',
   done:'Přeloženo',downloaded:'Stažení SRT',signups:'Registrace',orders:'Nákupy',cents:'Tržby USD',suggested:'Návrhy oprav',accepted:'Přijaté opravy'}
 type Report = FinderReport & {languagesAvailable:string[]; until:number}
 const date=(t:number)=>new Date(t).toLocaleString('cs-CZ',{timeZone:'Europe/Prague',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'})

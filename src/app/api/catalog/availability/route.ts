@@ -36,11 +36,11 @@ export async function GET(request: NextRequest) {
 
   const availability = await fetchCatalogLanguageAvailability(media, osCodes)
   const best = availability.best
-    ? { sourceUrl: availability.best.sourceUrl, release: availability.best.release, trusted: availability.best.trusted, language: availability.best.language }
+    ? { sourceUrl: availability.best.sourceUrl, publicId:availability.best.publicId, release: availability.best.release, trusted: availability.best.trusted, language: availability.best.language }
     : null
 
   return NextResponse.json(
-    { language, listed: true, fetched: availability.fetched, total: availability.total, humanCount: availability.humanCount, machineOnly: availability.machineOnly, best },
+    { language, listed: true, fetched: availability.fetched, total: availability.total, humanCount: availability.humanCount, machineOnly: availability.machineOnly, importOnly: availability.importOnly, best },
     { headers: availability.fetched ? CACHE_HEADERS : { 'Cache-Control': 'no-store' } },
   )
 }

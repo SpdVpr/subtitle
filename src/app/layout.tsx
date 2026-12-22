@@ -17,7 +17,7 @@ export const metadata: Metadata = {
     default: "SubtitleBot - AI-Powered Subtitle Translation | 94 Languages",
     template: "%s | SubtitleBot"
   },
-  description: "Professional AI subtitle translation supporting 94 languages. Translate your first complete subtitle file free, with no card or subscription required.",
+  description: "Professional AI subtitle translation supporting 94 languages. Translate a 5-minute subtitle sample free, with no card or subscription required.",
   keywords: [
     // Core translation terms
     "subtitle translation",
@@ -91,7 +91,7 @@ export const metadata: Metadata = {
   metadataBase: new URL((process.env.NEXT_PUBLIC_APP_URL || 'https://www.subtitlebot.com').replace(/\/$/, '')),
   openGraph: {
     title: "SubtitleBot - AI-Powered Subtitle Translation | 94 Languages",
-    description: "Professional AI subtitle translation supporting 94 languages. First complete subtitle file free.",
+    description: "Professional AI subtitle translation supporting 94 languages. Free 5-minute subtitle sample.",
     siteName: "SubtitleBot",
     images: [
       {
@@ -107,7 +107,7 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: "SubtitleBot - AI-Powered Subtitle Translation | 94 Languages",
-    description: "Professional AI subtitle translation. First complete subtitle file free.",
+    description: "Professional AI subtitle translation. Free 5-minute subtitle sample.",
     images: ['/og-image-en.png'],
   },
   robots: {

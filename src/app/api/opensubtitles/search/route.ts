@@ -1,3 +1,4 @@
+import {obsoleteImport, removedRelease, unavailableSourcePage} from '@/lib/subtitle-availability.mjs'
 import { NextRequest, NextResponse } from 'next/server'
 import { resolveSubtitleTitles, type SearchChoice } from '@/lib/opensubtitles-title-search'
 import { issueFileTicket } from '@/lib/opensubtitles-import-server'
@@ -132,7 +133,7 @@ export async function GET(request: NextRequest) {
     // Without a confirmation the query goes out as sent.
     const readings = query && !byId ? [query, ...searchParams.getAll('alternate').slice(0, 2)]
       .map((text, order) => ({ text, order })).sort((a, b) => b.text.length - a.text.length || a.order - b.order).map(r => r.text) : []
-    let resolved: Awaited<ReturnType<typeof resolveSubtitleTitles>> = { matches: [], choices: [], suggestion: undefined }
+    let resolved: Awaited<ReturnType<typeof resolveSubtitleTitles>> = { matches: [], choices: [], suggestion: undefined, identity: undefined }
     let title = query
     const resolving = Date.now()
     for (const reading of readings) {
@@ -224,7 +225,14 @@ export async function GET(request: NextRequest) {
       const parent = apiUrl.searchParams.get('parent_imdb_id')
       const movie = apiUrl.searchParams.get('imdb_id')
       const kind = apiUrl.searchParams.get('type')
+      let hidden=0
       const entries: OpenSubtitlesSubtitle[] = (data.data || []).filter((item: OpenSubtitlesSubtitle) => {
+        const attrs = item.attributes
+        if (removedRelease(attrs) || (unavailableSourcePage(attrs) &&
+          !attrs.files?.some(file => file.file_id > 0 && !obsoleteImport(file.file_id)))) {
+          hidden++
+          return false
+        }
         const d = item.attributes?.feature_details
         if (!d || (kind === 'movie' && d.feature_type !== 'Movie') ||
             (kind === 'episode' && d.feature_type !== 'Episode')) return false
@@ -234,7 +242,7 @@ export async function GET(request: NextRequest) {
           (!season_number || Number(d.season_number) === Number(season_number)) &&
           (!episode_number || Number(d.episode_number) === Number(episode_number))
       })
-      return { data: { ...data, data: entries } as {data: OpenSubtitlesSubtitle[]; total_count: number; total_pages: number} }
+      return { data: { ...data, ...(hidden?{total_count:Math.max(entries.length,data.total_count-hidden)}:{}), data: entries } as {data: OpenSubtitlesSubtitle[]; total_count: number; total_pages: number} }
     }
 
     // One result set owns pagination. Try the other media type on an empty
@@ -268,24 +276,32 @@ export async function GET(request: NextRequest) {
     }
     let chosen: { data: OpenSubtitlesSubtitle[]; total_count: number; total_pages: number } | undefined
     let selectedUrl = apiUrl
+    let confirmed:SearchChoice|undefined
     let incomplete = false
     const possible: string[] = []
     for (const url of probes.slice(0,3)) {
-      const result = await lookup(url)
+      const result = await lookup(url).catch((err:unknown)=>{
+        if (chosen) return { error:NextResponse.json({error:'incomplete'},{status:503}),data:undefined }
+        throw err
+      })
       if (result.error) {
-        if (!chosen?.data.length) return result.error
+        if (!chosen || (!chosen.data.length && result.error.status===429)) return result.error
         incomplete = true
         break
       }
       const data = result.data!
-      const relevant = !title || byId || data.data.some(r=>titleMatchesQuery(getTitle(r),title,[r.attributes.release]))
+      const sameWork=resolved.matches.find(item=>item.imdbId===url.searchParams.get(item.type==='episode'?'parent_imdb_id':'imdb_id'))
+      const relevant = !title || byId || !!sameWork && data.data.length>0 || data.data.some(r=>titleMatchesQuery(getTitle(r),title,[r.attributes.release]))
       possible.push(...data.data.map(getTitle))
-      if (!chosen?.data.length || relevant) { chosen = data; selectedUrl = url }
+      if (!chosen?.data.length || relevant) { chosen = data; selectedUrl = url; confirmed=sameWork }
       if (data.data.length && relevant || byId) break
     }
     if (!chosen) throw Error('Search unavailable')
     const data = chosen
-    const suggestion = title && !byId && !data.data.some(r=>titleMatchesQuery(getTitle(r),title,[r.attributes.release]))
+    // A provider can return an unrelated film for a missing title. Keep its
+    // name visible as an alternate result but don't associate a different ID.
+    if (!data.data.length) confirmed=undefined
+    const suggestion = title && !byId && !resolved.matches.length && !data.data.some(r=>titleMatchesQuery(getTitle(r),title,[r.attributes.release]))
       ? closestTitle(title, possible) || resolved.suggestion : undefined
     const scope = Object.fromEntries(['imdb_id','parent_imdb_id','type'].flatMap(key => {
       const value = selectedUrl.searchParams.get(key)
@@ -294,13 +310,13 @@ export async function GET(request: NextRequest) {
     // Transform the response to include download URLs
     const transformedData = {
       ...data,
-      choices: resolved.choices, suggestion, scope, incomplete, ...(title ? { query: title } : {}),
+      choices: resolved.choices, identity:confirmed || resolved.identity, suggestion, scope, incomplete, ...(title ? { query: title } : {}),
       data: data.data.map((subtitle: OpenSubtitlesSubtitle) => ({
         ...subtitle,
         attributes: {
           ...subtitle.attributes,
           download_url: sourcePage(subtitle.attributes),
-          files: (subtitle.attributes.files || []).map(file => ({
+          files: (subtitle.attributes.files || []).filter(file => !obsoleteImport(file.file_id)).map(file => ({
             ...file,
             ticket: issueFileTicket(file.file_id, API_KEY),
           })),

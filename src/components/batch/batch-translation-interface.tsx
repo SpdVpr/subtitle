@@ -163,7 +163,6 @@ export function BatchTranslationInterface({ locale = 'en', initial, onReset }: B
   const queue = ordered.filter(file => file.status !== 'completed')
   const charge = (file: BatchFile, model = translationModel) => {
     if (file.status === 'completed') return Number(file.result?.creditsCharged || 0)
-    if (freeTranslationAvailable && queue[0]?.id === file.id) return 0
     return getTranslationCredits(file.subtitleCount || 0, model)
   }
   const totalEstimatedCost = queue.reduce((total, file) => total + charge(file), 0)
@@ -255,6 +254,9 @@ export function BatchTranslationInterface({ locale = 'en', initial, onReset }: B
           console.log('📤 Creating FormData...')
           const formData = new FormData()
           formData.append('file', file.file)
+          formData.append('full','1')
+          formData.append('maxCredits',String(charge(file)))
+          if(file.os)formData.append('imported','1')
           formData.append('seriesContext', seriesEnabled ? 'on' : 'off')
           if (file.seriesId) formData.append('seriesId', String(file.seriesId))
           if (file.publicTitle) formData.append('publicTitle', file.publicTitle)
@@ -620,7 +622,7 @@ export function BatchTranslationInterface({ locale = 'en', initial, onReset }: B
 
             {freeTranslationAvailable && files.length > 0 && (
               <div className="mt-4 rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900 dark:border-green-800/40 dark:bg-green-950/30 dark:text-green-200">
-                {tr("The first file in this batch is free in the selected quality. The estimate already includes it.")}
+                {tr('Batch translation uses credits for every full file.')} <a className="underline" href={localPath('/translate')}>{tr('Try a free 5-minute sample')}</a>
               </div>
             )}
 

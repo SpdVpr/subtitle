@@ -26,7 +26,7 @@ const DAY_MS = 86_400_000
 const EVENT_TTL_DAYS = 400
 const PRESENCE_TTL_DAYS = 14
 const OS_EVENTS = new Set([
-  'os_target_open','os_target_pick','os_target_dismiss','source_import','import_ready','import_reused','import_failed','import_quota','translation_start',
+  'os_manual_open','os_manual_ready','os_manual_done','os_target_open','os_target_pick','os_target_dismiss','source_import','import_ready','import_reused','import_failed','import_quota','translation_start',
   'translation_done','translation_fail','os_episode_start','batch_file_done','batch_file_fail',
 ])
 /** Gaps up to this long between two signs of life count as time on the site. */
@@ -126,6 +126,8 @@ export async function recordBatch(input: BatchInput): Promise<void> {
   for (const [sequence, event] of stored.entries()) {
     batch.set(db.collection(EVENTS).doc(), {
       ts: now,
+      ...(event.type.startsWith('sample_') || event.type==='signup' || event.type==='signup_start' ? {sampleAt:now}:{}),
+      ...(event.type==='payment_step'?{checkoutAt:now}:{}),
       ...((event.type === 'search' && event.props.source === 'opensubtitles' && Number(event.props.displayed ?? event.props.results) > 0) ||
         OS_EVENTS.has(event.type) && typeof event.props.os === 'string' && /^[a-f0-9]{16}$/.test(event.props.os) ? { osAt: now } : {}),
       sequence,

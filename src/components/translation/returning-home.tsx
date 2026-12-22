@@ -14,6 +14,7 @@ import { track } from '@/lib/traffic/client'
 import { toast } from 'sonner'
 
 interface Job {
+  sample?: import('@/lib/subtitle-sample').SubtitleSample
   id: string; createdAt: string; status: string; targetLanguage: string; targetVariant?: string
   translatedFileName?: string; originalFileName: string; publicTitle?: string; translationModel?: string
 }
@@ -103,7 +104,7 @@ export function ReturningHome({ uid }: { uid: string }) {
         {jobs.map(job => <div key={job.id} className="flex items-center justify-between gap-2 border-t py-2">
           <div className="min-w-0">
             <bdi className="block truncate font-medium">{job.publicTitle || job.originalFileName}</bdi>
-            <span className="text-sm text-muted-foreground">{languageName(job.targetLanguage, uiLocale)} · {new Date(job.createdAt).toLocaleDateString(uiLocale)}</span>
+            <span className="text-sm text-muted-foreground">{job.sample && <>{tr("Preview")} · </>}{languageName(job.targetLanguage, uiLocale)} · {new Date(job.createdAt).toLocaleDateString(uiLocale)}</span>
           </div>
           <Button type="button" className="min-h-11 shrink-0 gap-2" variant="outline" disabled={!!downloading}
             aria-label={tr('Download SRT') + ' ' + (job.publicTitle || job.originalFileName || job.translatedFileName || '')} onClick={() => download(job)}>

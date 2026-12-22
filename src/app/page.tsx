@@ -7,7 +7,7 @@ export const metadata: Metadata = pageMetadata({
   path: "",
   absoluteTitle: true,
   title: "SubtitleBot – Find, Translate and Generate Subtitles",
-  description: "Find movie and TV subtitles, translate a file into one of 94 languages or generate timed SRT subtitles from video. Your first file is free, subtitles or video.",
+  description: "Find movie and TV subtitles, translate a file into one of 94 languages or generate timed SRT subtitles from video. Try 5 minutes of subtitle translation free.",
   ogDescription: "Find, translate or generate subtitles from the audio in your video.",
 });
 

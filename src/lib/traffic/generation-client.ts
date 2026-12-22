@@ -16,7 +16,7 @@ export function videoTracker(send:(type:VideoEvent, props:TrafficProps)=>void) {
     event('generation_step',{step,...props})
   }
   return {
-    event, step,
+    event, step, attempt:()=>flow,
     select(name:string) {
       try {
         flow = Array.from(crypto.getRandomValues(new Uint8Array(8)), b=>b.toString(16).padStart(2,'0')).join('')

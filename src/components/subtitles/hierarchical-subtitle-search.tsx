@@ -1,4 +1,5 @@
 'use client'
+import {identifyPremiere} from '@/lib/premieres'
 import { languageName } from '@/i18n/site'
 import { SavedTitles } from './saved-titles'
 import { useSite } from '@/i18n/client'
@@ -82,6 +83,7 @@ interface SubtitleResult {
 }
 
 interface SearchResponse {
+  identity?: SearchChoice
   choices?: SearchChoice[]
   suggestion?: string
   scope?: Record<string,string>
@@ -99,6 +101,11 @@ interface SearchResponse {
 interface GroupedSubtitle extends SubtitleResult {
   season_number?: number
   episode_number?: number
+}
+
+// Keep import-only releases available, after releases with a public download.
+function downloadsFirst(a: GroupedSubtitle, b: GroupedSubtitle) {
+  return Number(!!b.attributes.download_url) - Number(!!a.attributes.download_url)
 }
 
 interface Episode {
@@ -229,7 +236,7 @@ const TEXTS = {
     episodeCount: (n: number) => `${n} ${n === 1 ? 'episode' : 'episodes'}`,
     episode: (n: number) => `Episode ${n}`,
     loadingEpisodes: 'Loading episodes...',
-    needLanguage: (lang: string) => `Choose an English release below to translate to ${lang}. Your first file is free.`,
+    needLanguage: (lang: string) => `Choose an English release below to translate to ${lang}. Try 5 minutes free.`,
     title: 'Search Subtitles',
     description: 'Search subtitles grouped by TV series and movies for better organization',
     queryPlaceholder: 'Movie or TV series name...',
@@ -259,7 +266,7 @@ const TEXTS = {
     episodeCount: (n: number) => `${n} ${n === 1 ? 'díl' : n >= 2 && n <= 4 ? 'díly' : 'dílů'}`,
     episode: (n: number) => `Díl ${n}`,
     loadingEpisodes: 'Načítání epizod...',
-    needLanguage: (lang: string) => `Vyberte anglické titulky. Cílový jazyk je ${lang}. První překlad je zdarma.`,
+    needLanguage: (lang: string) => `Vyberte anglické titulky. Cílový jazyk je ${lang}. Prvních 5 minut zdarma.`,
     title: 'Hledat titulky',
     description: 'Výsledky seskupené podle seriálů a filmů',
     queryPlaceholder: 'Název filmu nebo seriálu...',
@@ -296,7 +303,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
     episode: (n: number) => tr('Episode %1', n),
     episodeCount: (n: number) => tr('Episodes: %1', n),
     downloads: (n: number) => tr('Downloads: %1', n.toLocaleString(uiLocale)),
-    needLanguage: (lang: string) => tr('Choose an English release below to translate to %1. Your first file is free.', lang),
+    needLanguage: (lang: string) => tr('Choose an English release below to translate to %1. Try 5 minutes free.', lang),
   }
   const phone = usePhoneLayout()
   const [filters, setFilters] = useState(false)
@@ -309,11 +316,11 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
   // The language the visitor actually wants; stays set while they browse English files to translate.
   const [wantedLanguage, setWantedLanguage] = useState<string | null>(null)
   const [lastSearch, setLastSearch] = useState<{ query: string; language: string; found: number; search: string; target?: string; finder?: string; choices?: SearchChoice[]
-    suggestion?: string; selected?: string; incomplete?: boolean; scope?: Record<string,string> } | null>(null)
+    suggestion?: string; selected?: string; identity?:SearchChoice; incomplete?: boolean; scope?: Record<string,string> } | null>(null)
   const [type, setType] = useState<'movie' | 'episode' | 'all'>('all')
   const [year, setYear] = useState('')
   const [shows, setShows] = useState<Show[]>([])
-  const [openedSource,setOpenedSource] = useState(false)
+  const [openedSource,setOpenedSource] = useState<string>()
   const [loading, setLoading] = useState(false)
   const [totalCount, setTotalCount] = useState(0)
   const [expandedShows, setExpandedShows] = useState<Set<string>>(new Set())
@@ -327,6 +334,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
   const searchResults = useRef<SubtitleResult[]>([])
   const seriesScope = useRef(new URLSearchParams())
   const autoSearchDone = useRef(false)
+  const nextSearch = useRef(false)
   const [episodePages, setEpisodePages] = useState<Map<string, { page: number; total: number }>>(new Map())
   const [episodeLoading, setEpisodeLoading] = useState(false)
 
@@ -473,6 +481,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
 
     // Sort shows by relevance and popularity
     const shows = Array.from(showsMap.values())
+    for (const show of shows) show.movie_subtitles?.sort(downloadsFirst)
     console.log('📊 Before sorting:', shows.map(s => `${s.title} (${s.feature_type}, ${s.total_subtitles} subs)`))
 
     const sorted = shows.sort((a, b) => {
@@ -588,6 +597,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
     seasons.sort((a, b) => a.season_number - b.season_number)
     seasons.forEach(season => {
       season.episodes.sort((a, b) => a.episode_number - b.episode_number)
+      for (const episode of season.episodes) episode.subtitles.sort(downloadsFirst)
     })
 
     return {
@@ -613,6 +623,10 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
       return
     }
 
+    if (origin === 'typed' && nextSearch.current && page===1) {
+      origin = 'next_search'
+      nextSearch.current = false
+    }
     scrollAfterSearch.current = phone && page === 1
     if (phone) {
       titleField.current?.blur()
@@ -623,7 +637,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
     if (page === 1) {
       searchResults.current = []
       setShows([])
-      setOpenedSource(false)
+      setOpenedSource(undefined)
       setHasMore(false)
       setLastSearch(null)
       setShowEpisodes(new Map())
@@ -640,6 +654,10 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
         ...(yearFilter ? {year:yearFilter} : {}),
         ...(typeFilter === 'movie' ? { type: 'movie' } : {}),
       }).toString())
+      const series = initial?.get('seriesId')
+      if (origin==='next_episode' && series && /^[1-9]\d{0,10}$/.test(series) && params.has('episode_number')) {
+        params.set('parent_imdb_id',series)
+      }
       if (origin === 'english') params.set('languages', 'en')
       if (picked) {
         params.set(picked.type === 'movie' ? 'imdb_id' : 'parent_imdb_id', picked.imdbId)
@@ -672,7 +690,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
       params.set('page',String(page))
       if (!toOpenSubtitlesLanguageCodes(searchLanguage).length) {
         const finder = recordSearch({query:effectiveQuery,origin,language:searchLanguage,matched:0,displayed:0})
-        setLastSearch({ query: effectiveQuery, target, language: searchLanguage, found: 0, search: params.toString(),finder })
+        setLastSearch({ query: effectiveQuery, target, identity:picked, language: searchLanguage, found: 0, search: params.toString(),finder })
         return
       }
       const response = await fetch(`/api/opensubtitles/search?${params}`)
@@ -692,7 +710,9 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
       const groupedShows = groupSubtitles(searchResults.current, titleQuery)
       console.log('🎭 Grouped shows:', groupedShows.length, 'shows')
 
-      const matching = groupedShows.filter(show => titleMatchesQuery(show.title, titleQuery, show.movie_subtitles?.map(item => item.attributes.release)))
+      const identity = picked || data.identity || (page>1 || origin==='english' ? lastSearch?.identity : undefined)
+      const matching = groupedShows.filter(show => (identity && identity.imdbId===String(show.imdb_id) &&
+        (identity.type==='episode')===(show.feature_type==='Episode')) || titleMatchesQuery(show.title, titleQuery, show.movie_subtitles?.map(item => item.attributes.release)))
       const matched = matching.length
       const exact = matching.filter(s=>exactTitle(s.title,titleQuery,s.year))
       const single = exact.length===1 ? exact[0] : matched === 1 && !data.choices?.length ? matching[0] : undefined
@@ -706,13 +726,13 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
       setTotalCount(data.total_count)
       const choices = page > 1 || picked || origin==='english' ? lastSearch?.choices : data.choices
       setLastSearch({
-        query: effectiveQuery, target, finder, choices, selected: picked?.imdbId || data.scope?.imdb_id || data.scope?.parent_imdb_id,
+        query: effectiveQuery, target, finder, choices, identity, selected: picked?.imdbId || data.scope?.imdb_id || data.scope?.parent_imdb_id,
         suggestion: !matched ? data.suggestion : undefined, scope:data.scope, incomplete:data.incomplete,
         search: page > 1 && lastSearch ? lastSearch.search : params.toString(), language: searchLanguage, found: matched,
       })
 
       // Auto-expand first show if there's only one
-      if (page === 1 && groupedShows.length === 1 && !data.suggestion) {
+      if (page === 1 && groupedShows.length === 1 && matched>0 && !data.suggestion) {
         const firstShow = groupedShows[0]
         const showKey = firstShow.feature_type === 'Episode'
           ? `series-${firstShow.imdb_id}-${firstShow.title}`
@@ -726,7 +746,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
         if (firstShow.feature_type === 'Episode') void loadShowEpisodes(firstShow, searchLanguage, 1, true)
       }
 
-      if (groupedShows.length > 0) toast.success(t.found(groupedShows.length))
+      if (matched > 0) toast.success(t.found(groupedShows.length))
     } catch (error) {
       console.error('Search error:', error)
       toast.error(error instanceof Error ? error.message : t.searchError)
@@ -770,13 +790,17 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
     const initialQuery = initial.get('q')?.trim()
     if (!initialQuery) {
       const language = initial.get('targetLanguage')
+      if (initial.get('follow')==='more') nextSearch.current = true
+      const requested = nextSearch.current && initial.get('searchLanguage')
       if (language && SEARCHABLE_CODES.has(language)) {
-        setLanguage(language)
-        setWantedLanguage(language === 'en' ? null : language)
+        const useSource = requested && SEARCHABLE_CODES.has(requested) && requested!==language
+        setLanguage(useSource ? requested : language)
+        setWantedLanguage(useSource || language!=='en' ? language : null)
       }
       return
     }
     autoSearchDone.current = true
+    const premiere=identifyPremiere(initial)
     setQuery(initialQuery)
     const target = initial.get('targetLanguage')
     if (target && SEARCHABLE_CODES.has(target)) setWantedLanguage(target)
@@ -784,12 +808,17 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
     if (mediaType === 'episode' || mediaType === 'movie') setType(mediaType)
     if (/^\d{4}$/.test(initial.get('year') || '')) setYear(initial.get('year')!)
     const requested = initial.get('searchLanguage')
-    const source = requested && SEARCHABLE_CODES.has(requested) ? requested : 'en'
+    let preferred=''
+    if(premiere){
+      try{preferred=localStorage.getItem(LANGUAGE_STORAGE_KEY)||''}catch{}
+      if(!SEARCHABLE_CODES.has(preferred))preferred=isCs?'cs':detectPreferredLanguage(navigator.languages||[navigator.language],SEARCHABLE_CODES)||'en'
+    }
+    const source = requested && SEARCHABLE_CODES.has(requested) ? requested : preferred||'en'
     setLanguage(source)
-    if (requested && !target) setWantedLanguage(source === 'en' ? null : source)
+    if ((requested||premiere) && !target) setWantedLanguage(source === 'en' ? null : source)
     setTrustedOnly(initial.get('trusted') === '1')
     setIncludeAI(initial.get('includeAI') === '1')
-    void handleSearch(initialQuery, source, 1, initial, 'link')
+    void handleSearch(initialQuery, source, 1, initial, premiere?'premiere':initial.get('follow')==='episode' && mediaType==='episode'?'next_episode':'link',premiere)
   }, [])
 
   const consumed = useRef<typeof transfer>(undefined)
@@ -897,8 +926,6 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
       </div>
       {phone && lastSearch && <div ref={resultsStart} className="scroll-mt-20" />}
       {!loading && lastSearch && <>
-        {lastSearch.found===0 && <GenerationLink key={lastSearch.finder || lastSearch.search}
-          from="search" target={lastSearch.target || lastSearch.language}/>}
         <TitleChoices choices={lastSearch.choices || []} suggestion={lastSearch.suggestion} selected={lastSearch.selected}
           correct={word=>{
             const params = new URLSearchParams(lastSearch.search)
@@ -914,31 +941,37 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
           }}/>
         {lastSearch.found === 0 && !lastSearch.suggestion && (lastSearch.incomplete
           ? <p role="status" className="my-4 text-sm">{tr('Could not check other releases right now.')}</p>
-          : <MissingSubtitles key={lastSearch.search} locale={locale} language={lastSearch.language === 'en' && wantedLanguage ? wantedLanguage : lastSearch.language}
+          : <MissingSubtitles identity={lastSearch.identity} key={lastSearch.search} locale={locale} language={lastSearch.language === 'en' && wantedLanguage ? wantedLanguage : lastSearch.language}
             finder={lastSearch.finder} search={lastSearch.search} showEnglish={showEnglishInstead} />)}
-        {lastSearch.found===0 && <ResultRating key={lastSearch.finder || lastSearch.search}
-          source="missing" target={lastSearch.target || lastSearch.language}/>}
+        {lastSearch.found===0 && !lastSearch.suggestion && <GenerationLink finder={lastSearch.finder} key={'video-'+(lastSearch.finder || lastSearch.search)}
+          from="search" target={lastSearch.target || lastSearch.language}/>}
+        {lastSearch.found===0 && !lastSearch.suggestion && <ResultRating key={'rating-'+(lastSearch.finder || lastSearch.search)}
+          source="missing" attempt={lastSearch.finder} details={{step:'search',found:0}} target={lastSearch.target || lastSearch.language}/>}
       </>}
 
       {/* Results */}
       {shows.length > 0 && (
         <div className="sb-results space-y-4" onClickCapture={event=>{
-          if(event.target instanceof Element && event.target.closest('a[target="_blank"]'))setOpenedSource(true)
+          if(event.target instanceof Element){
+            const link=event.target.closest('a[data-release]')
+            if(link)setOpenedSource(link.getAttribute('data-release')||'unknown')
+          }
         }}>
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
             <h3 className="text-lg font-semibold">
-              {t.found(shows.length)}
+              {lastSearch?.found===0 ? tr('Other results') : t.found(shows.length)}
             </h3>
             {!loading && lastSearch && lastSearch.found > 0 &&
-              <GenerationLink key={lastSearch.finder || lastSearch.search} from="results"
+              <GenerationLink finder={lastSearch.finder} key={'video-'+(lastSearch.finder || lastSearch.search)} from="results"
                 series={shows.some(show=>show.feature_type==='Episode')}
                 target={lastSearch.target || lastSearch.language}/>}
           </div>
           {lastSearch && lastSearch.found>0 && openedSource &&
-            <ResultRating key={lastSearch.finder || lastSearch.search} source="search" target={lastSearch.target || lastSearch.language}/>}
+            <ResultRating key={'rating-'+(lastSearch.finder || lastSearch.search)+openedSource}
+              attempt={lastSearch.finder} details={{step:'external',release:openedSource,found:lastSearch.found}} source="search" target={lastSearch.target || lastSearch.language}/>}
           {lastSearch?.language === 'en' && wantedLanguage && (
             <p className="rounded-xl border bg-card px-4 py-3 text-sm font-medium">
-              {t.needLanguage(getLanguageLabel(wantedLanguage))}
+              {tr('Choose an English release below to translate to %1.',getLanguageLabel(wantedLanguage))}
             </p>
           )}
 
@@ -1033,7 +1066,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
                                     )}
                                   </div>
 
-                                  <SourceActions finder={lastSearch?.finder} attributes={subtitle.attributes} title={show.title + ' (' + show.year + ')'}
+                                  <SourceActions finder={lastSearch?.finder} attributes={subtitle.attributes} releases={show.movie_subtitles} title={show.title + ' (' + show.year + ')'}
                                     locale={locale} target={wantedLanguage} />
                                 </div>
                               </div>
@@ -1123,7 +1156,7 @@ export function HierarchicalSubtitleSearch({ locale = 'en', children, transfer }
                                                       )}
                                                     </div>
                                                   </div>
-                                                  <SourceActions finder={lastSearch?.finder} attributes={subtitle.attributes} locale={locale} target={wantedLanguage}
+                                                  <SourceActions finder={lastSearch?.finder} attributes={subtitle.attributes} releases={episode.subtitles} locale={locale} target={wantedLanguage}
                                                     title={show.title + ' S' + String(season.season_number).padStart(2, '0') + 'E' + String(episode.episode_number).padStart(2, '0')} />
                                                 </div>
                                               ))}

@@ -13,8 +13,8 @@ export function safePhrase(value: unknown): string {
 
 export const finderId = (v: unknown): v is string =>
   typeof v === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(v)
-export const stages = ['external','imported','signup','start','done','download','offer','accepted','switch'] as const
-export const origins = ['typed','link','suggestion','choice','anime','shelf','english'] as const
+export const stages = ['external','imported','signup','start','done','download','offer','accepted','switch','own_file','video'] as const
+export const origins = ['premiere','typed','link','suggestion','choice','anime','shelf','english','next_episode','next_search'] as const
 type Stage = typeof stages[number]
 export type FinderRow = {
   id:string; at:number; language:string; origin:string; medium:string; kind:string
@@ -44,7 +44,7 @@ export function parseFinder(value: Record<string,unknown>) {
 }
 
 const empty = () => ({ searches:0, noResults:0, loose:0, offered:0, external:0, imported:0, started:0, done:0, downloaded:0,
-  signups:0, orders:0, cents:0, suggested:0, accepted:0, switches:0, year:0, episode:0 })
+  signups:0, orders:0, cents:0, suggested:0, accepted:0, switches:0, ownFile:0, video:0, year:0, episode:0 })
 type Totals = ReturnType<typeof empty>
 export type FinderSale = { id:string; finder:string; at:number; cents:number }
 export const MIN_SHOW = 3
@@ -94,6 +94,8 @@ export function finderReport(rows: FinderRow[], labels: Map<string,string>, sale
       if (row.accepted) b.accepted++
       if (row.suggestion) b.suggested++
       if (row.switch) b.switches++
+      if (row.own_file) b.ownFile++
+      if (row.video) b.video++
       if (row.year) b.year++
       if (row.episode) b.episode++
       b.orders += sale.length

@@ -1,4 +1,5 @@
 'use client'
+import {useExternalCheck} from '@/components/feedback/external-check'
 import { languageName } from '@/i18n/site'
 import type { CatalogSubtitle } from '@/lib/subtitle-catalog'
 import { CatalogImport } from '@/components/subtitles/source-actions'
@@ -31,10 +32,11 @@ export interface CatalogFinderMedia {
 
 interface Availability {
   listed: boolean
+  importOnly?: boolean
   fetched: boolean
   total: number
   machineOnly: boolean
-  best: { sourceUrl: string; release: string } | null
+  best: { sourceUrl: string; publicId?:string; release: string } | null
 }
 
 type Status = 'idle' | 'loading' | 'available' | 'machine-only' | 'missing' | 'unlisted' | 'error'
@@ -58,7 +60,7 @@ function csFiles(count: number) {
 export function CatalogLanguageFinder({ media, locale, englishSource, sampledLanguages }: {
   media: CatalogFinderMedia
   locale: 'en' | 'cs'
-  englishSource: Pick<CatalogSubtitle, 'fileIds' | 'sourceUrl' | 'language' | 'season' | 'episode'> | null
+  englishSource: Pick<CatalogSubtitle, 'publicId' | 'fileIds' | 'sourceUrl' | 'language' | 'season' | 'episode'> | null
   sampledLanguages: string[]
 }) {
   const { tr, localPath, uiLocale } = useSite()
@@ -184,7 +186,11 @@ export function CatalogLanguageFinder({ media, locale, englishSource, sampledLan
         errorBody: tr("You can still translate the English file:"),
       }
 
-  const openSource = () => analytics.catalogSourceOpened(media.slug, language)
+  const external=useExternalCheck()
+  const openSource = () => {
+    if(availability?.best)external.open(availability.best.sourceUrl,language,'catalog',availability.best.publicId)
+    analytics.catalogSourceOpened(media.slug, language)
+  }
   const clickTranslate = () => analytics.catalogTranslateClicked(media.slug, language, status)
 
   const steps = englishSource && language !== 'en'
@@ -258,7 +264,7 @@ export function CatalogLanguageFinder({ media, locale, englishSource, sampledLan
             <div className="sb-available-actions mt-4 flex flex-wrap items-center gap-3">
               {availability.best && (
                 <Button asChild>
-                  <a href={localPath(availability.best.sourceUrl)} target="_blank" rel="noopener noreferrer" onClick={openSource}><Download className="h-4 w-4" />{t.open}<ExternalLink className="h-3.5 w-3.5" /></a>
+                  <a href={localPath(availability.best.sourceUrl)} target="_blank" rel="noopener noreferrer" onClick={openSource}><Download className="h-4 w-4" />{tr('Open on OpenSubtitles')}<ExternalLink className="h-3.5 w-3.5" /></a>
                 </Button>
               )}
               {language === 'en' ? (
@@ -275,15 +281,25 @@ export function CatalogLanguageFinder({ media, locale, englishSource, sampledLan
             {problemHeader(t.machineTitle, t.machineBody)}
             {steps}
             {availability.best && (
-              <a href={localPath(availability.best.sourceUrl)} target="_blank" rel="noopener noreferrer" onClick={openSource} className="mt-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground hover:underline">{t.machineOpen}<ExternalLink className="h-3.5 w-3.5" /></a>
+              <a href={localPath(availability.best.sourceUrl)} target="_blank" rel="noopener noreferrer" onClick={openSource} className="mt-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground hover:underline">{tr('Open on OpenSubtitles')}<ExternalLink className="h-3.5 w-3.5" /></a>
             )}
           </div>
         )}
 
         {status === 'missing' && (
           <div>
-            {problemHeader(t.missingTitle, englishSource ? t.missingBody : '')}
-            {steps}
+            {availability?.importOnly ? <>
+              {problemHeader(tr('External download unavailable'), '')}
+              <div className="flex flex-wrap items-center gap-3">
+                {englishSource && language !== 'en' && steps}
+                <Button asChild variant="outline"><Link href={localPath('/translate?manual=1&targetLanguage=' + language)}>
+                  {tr('I have a subtitle file')}
+                </Link></Button>
+              </div>
+            </> : <>
+              {problemHeader(t.missingTitle, englishSource ? t.missingBody : '')}
+              {steps}
+            </>}
           </div>
         )}
 
@@ -301,13 +317,14 @@ export function CatalogLanguageFinder({ media, locale, englishSource, sampledLan
           </div>
         )}
       </div>
-      {(status === 'missing' || status === 'unlisted') && !englishSource && <GenerationLink from="catalog" target={language}/>}
+      {(status === 'missing' || status === 'unlisted') && (!englishSource || availability?.importOnly) && <GenerationLink from="catalog" target={language}/>}
       {(status === 'available' || status === 'machine-only') && <GenerationLink from="catalog-results" target={language} series={media.type==='tv'}/>}
       {availability?.listed && availability.fetched && language && (
         <div className="sb-follow">
           <WatchTitle title={media.searchTitle} type={media.type} slug={media.slug} language={language} total={total} />
         </div>
       )}
+      {external.widget}
     </section>
   )
 }

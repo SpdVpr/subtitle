@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { AudioLines, Captions, ExternalLink, Star } from 'lucide-react'
 import { useSite } from '@/i18n/client'
 import { useAuth } from '@/hooks/useAuth'
+import {CheckoutRecovery} from './checkout-recovery'
 import { useCreditCheckout } from '@/hooks/use-credit-checkout'
 import { Button } from '@/components/ui/button'
 import { CREDIT_PACKS } from '@/lib/stripe-payment-links'
@@ -15,7 +16,7 @@ export function PricingIntro({store=false}:{store?:boolean}) {
   return <header className="mb-5 text-center">
     <h1 className="mb-3 text-4xl font-bold">{store ? tr('Buy Credits') : tr('Credits for transcription and translation')}</h1>
     <p className="text-muted-foreground">{tr('One-time purchase. Credits never expire.')}</p>
-    <p className="mx-auto mt-3 max-w-2xl">{tr('One free file per new account. Translate your subtitles or generate them from a video, including translation.')}</p>
+    <p className="mx-auto mt-3 max-w-2xl">{tr('Choose one free trial per account. Download a 5-minute subtitle translation or generate subtitles for one video with translation. Full subtitle files use credits.')}</p>
     <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1">
       <Link prefetch={false} className="inline-flex min-h-11 items-center gap-2 font-semibold text-primary hover:underline"
         href={localPath('/generate-subtitles')}><AudioLines size={18}/>{tr('Create subtitles from video')}</Link>
@@ -28,10 +29,11 @@ export function PricingIntro({store=false}:{store?:boolean}) {
 export function CreditPackages({ store = false }: { store?: boolean }) {
   const { tr, localPath, uiLocale } = useSite()
   const { user, loading:authLoading } = useAuth()
-  const { checkout, loading } = useCreditCheckout()
+  const { checkout, loading, recovery } = useCreditCheckout()
   const number = (n: number) => n.toLocaleString(uiLocale)
   return <section className="sb-packs mx-auto mb-12 max-w-5xl">
     <p className="mx-auto mb-7 max-w-2xl text-center text-sm text-muted-foreground">
+      {store && <span className="mb-2 block font-semibold">{tr('Secure checkout with Stripe. You will return here after payment.')}</span>}
       {tr('Use one balance for both services. Each example shows what the full pack covers on its own.')}
     </p>
     <div className="grid gap-5 lg:grid-cols-3">
@@ -65,12 +67,13 @@ export function CreditPackages({ store = false }: { store?: boolean }) {
             </div>
           </div>
           {store && user ?
-            <Button className="mt-auto w-full gap-2" onClick={()=>void checkout(credits,'store')} variant={variant} disabled={loading!==null}>
-              {loading===credits ? tr('Processing...') : tr('Pay by card · %1 USD',price)}<ExternalLink size={16}/>
+            <Button className="mt-auto h-auto min-h-12 w-full gap-2 whitespace-normal py-3" onClick={()=>void checkout(credits,'store')} variant={variant} disabled={loading!==null||!!recovery}>
+              {loading===credits ? tr('Opening secure payment…') : tr('Continue to Stripe · %1 USD',price)}<ExternalLink size={16}/>
             </Button> :
             <Button className="mt-auto w-full" asChild variant={variant}>
               <Link prefetch={false} href={href}>{!authLoading && user ? tr('Buy Now') : tr('Sign In to Purchase')}</Link>
             </Button>}
+          {recovery?.credits===credits && <CheckoutRecovery item={recovery}/>}
         </article>
       })}
     </div>

@@ -1,3 +1,4 @@
+import {obsoleteImport, removedFile} from '@/lib/subtitle-availability.mjs'
 import { after } from 'next/server'
 import { getAdminDb } from '@/lib/firebase-admin'
 import { createImportGate, readFileTicket, type ImportProbe } from '@/lib/opensubtitles-import-server'
@@ -12,6 +13,10 @@ export async function POST(request: Request) {
   const reply = (data: unknown, status: number) => {
     const headers = new Headers({ 'Cache-Control': 'private, no-store' })
     if (probe.limit) headers.set('X-Import-Limit', probe.limit)
+    if ((probe.limit === 'daily' || probe.limit === 'reset') && probe.reset && probe.reset > Date.now() && probe.reset-Date.now() <= 86400000) {
+      headers.set('X-Import-Reset', String(probe.reset))
+      headers.set('Retry-After', String(Math.max(1,Math.ceil((probe.reset-Date.now())/1000))))
+    }
     const attempt = request.headers.get('x-import-attempt')
     const tagged = attempt && /^[a-f0-9]{16}\.[1-9]\d{0,3}$/.test(attempt) ? attempt : null
     if (process.env.VERCEL_ENV === 'production' && (probe.provider || probe.shared || probe.cooldown || probe.limit || (tagged && status >= 500))) {
@@ -49,10 +54,17 @@ export async function POST(request: Request) {
     const media = (type === 'movie' || type === 'tv') && getCatalogSeed(type, slug)
     if (media && catalogFileAllowed(await fetchCatalogResult(media), body.fileId)) id = body.fileId
   }
+  if (id && removedFile(id))return reply({error:'removed'},410)
+  if (id && obsoleteImport(id)) return reply({error:'refused'},406)
   if (!id) return reply({ error: 'expired' }, 400)
   try {
     const result = await importFile(id, key, probe)
-    return reply(result, 'error' in result ? 429 : 200)
+    if('error' in result){
+      if(result.error==='removed')return reply(result,410)
+      if(result.error==='refused')return reply(result,406)
+      return reply(result,429)
+    }
+    return reply(result,200)
   } catch {
     return reply({ error: 'unavailable' }, 502)
   }

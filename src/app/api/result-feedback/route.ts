@@ -6,7 +6,7 @@ import { getAdminDb } from '@/lib/firebase-admin'
 import { isLocale } from '@/i18n/site'
 import { deviceOf, pragueDay, visitorId } from '@/lib/traffic/core'
 import rateLimiter from '@/lib/rate-limiter'
-import { parseVote, type Vote } from '@/lib/result-feedback'
+import { parseVote, ratingDetails, type Vote } from '@/lib/result-feedback'
 
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}})
 const hash=(data:unknown)=>createHash('sha256').update(JSON.stringify(data)).digest('hex')
@@ -45,10 +45,14 @@ export async function POST(request:NextRequest){
     const note=db.collection('feedback').doc('rating-'+id)
     const now=Date.now()
     const canReply=user && body.reply===true
+    const details=ratingDetails(body.details)
+    const attempt=typeof body.attempt==='string'&&/^(?:[a-f0-9]{16}|[a-f0-9-]{36})$/.test(body.attempt)?body.attempt:result
+    // A reference cannot be used to access a job, search or account.
+    details.reference=hash(['vote',job||attempt||id,source]).slice(0,12)
     const saved=await db.runTransaction(async tx=>{
       const prior=(await tx.get(ref)).data()
       const record:Vote={source:prior?.source ?? source,stars,reason,locale:body.locale,device,model,target,
-        at:prior?.at ?? now,commented:!!(comment || prior?.commented)}
+        at:prior?.at ?? now,changedAt:now,details,commented:!!(comment || prior?.commented)}
       if(comment && prior?.commented) return false
       tx.set(ref,record)
       if(job) tx.set(db.collection('translation_ratings').doc(job),{at:record.at,stars,locale:body.locale,device})
@@ -83,8 +87,10 @@ export async function GET(request:NextRequest){
   try {
     const days=Number(request.nextUrl.searchParams.get('days') || 30)
     if(![7,30,90].includes(days))return reply({},400)
-    const snap=await getAdminDb().collection('result_feedback').where('at','>=',Date.now()-days*86400000)
-      .orderBy('at','desc').limit(3001).get()
-    return reply({votes:snap.docs.slice(0,3000).map(doc=>doc.data()),limited:snap.size>3000})
+    const since=Date.now()-days*86400000
+    const list=(name:string)=>getAdminDb().collection(name).where('at','>=',since).orderBy('at','desc').limit(3001).get()
+    const [snap,links]=await Promise.all([list('result_feedback'),list('source_feedback')])
+    return reply({votes:snap.docs.slice(0,3000).map(doc=>doc.data()),limited:snap.size>3000,
+      links:links.docs.slice(0,3000).map(doc=>doc.data()),linksLimited:links.size>3000})
   } catch {return reply({},503)}
 }

@@ -1,4 +1,7 @@
 'use client'
+import dynamic from 'next/dynamic'
+import {useExternalCheck} from '@/components/feedback/external-check'
+import {obsoleteImport, removedRelease, publicRelease} from '@/lib/subtitle-availability.mjs'
 import { requestId } from '@/lib/recover-translation'
 import { languageName } from '@/i18n/site'
 import { targetVariantFor } from '@/lib/translation-variants'
@@ -11,22 +14,26 @@ import { Button } from '@/components/ui/button'
 import { storeDraft } from '@/lib/credit-purchase'
 import { searchStep, forgetFinder } from '@/lib/traffic/finder-client'
 import { analytics } from '@/lib/analytics'
-import { resumeSource, sourcePage } from '@/lib/opensubtitles-source'
+import { anotherSource, resumeSource, sourcePage } from '@/lib/opensubtitles-source'
 import { fromOpenSubtitlesLanguageCode } from '@/lib/subtitle-catalog-languages'
-import { importClick, importHeaders, importLimit } from '@/lib/traffic/import-client'
+import { importClick, importHeaders, importLimit, importReset, resetLabel } from '@/lib/traffic/import-client'
 import { track } from '@/lib/traffic/client'
 import { SUPPORTED_LANGUAGES } from '@/types/subtitle'
 
+const SavedFile = dynamic(()=>import('@/components/translation/file-upload').then(m=>m.FileUpload))
+
 type Props = {
   attributes: {
-    feature_details?: { feature_type?: string; parent_imdb_id?: number | string }
+    feature_details?: { feature_type?: string; parent_imdb_id?: number | string; feature_id?: number }
     language: string
     files?: Array<{ ticket?: string; file_id: number; file_name: string | null }>
+    legacy_subtitle_id?:number|string
     download_url?: string | null
     url?: string | null
     slug?: string
   }
   title: string
+  releases?: Parameters<typeof anotherSource>[1]
   locale: 'cs' | 'en'
   target?: string | null
   missing?: boolean
@@ -36,15 +43,25 @@ type Props = {
   compact?: boolean
 }
 
-export function SourceActions({ attributes, title, locale, target, missing, catalog, compact, finder, actionText }: Props) {
+export function SourceActions({ attributes, title, locale, target, missing, catalog, compact, finder, actionText, releases }: Props) {
   const { tr, localPath, uiLocale } = useSite()
 
   const cs = locale === 'cs'
+  const external=useExternalCheck(releases ? () => anotherSource(attributes, releases) : undefined)
   const page = sourcePage(attributes)
-  const files = (attributes.files || []).filter(file => file.ticket || catalog)
+  const release=publicRelease(page,attributes.legacy_subtitle_id)
+  const files = (attributes.files || []).filter(file => !obsoleteImport(file.file_id) && (file.ticket || catalog))
   const [index, setIndex] = useState(0)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [blocked,setBlocked] = useState<{os?:string; reset?:number; limit?:ReturnType<typeof importLimit>}>()
+  useEffect(()=>{
+    const reset=blocked?.reset
+    if (!reset) return
+    const t=setTimeout(()=>setBlocked(prev=>prev?.reset===reset ? {...prev,reset:undefined} : prev),Math.max(1,reset-Date.now()))
+    return ()=>clearTimeout(t)
+  },[blocked?.reset])
+  const [storageFailed,setStorageFailed] = useState(false)
   const active = useRef<AbortController | null>(null)
   useEffect(() => () => active.current?.abort(), [])
   const lang = fromOpenSubtitlesLanguageCode(attributes.language).code
@@ -58,6 +75,32 @@ export function SourceActions({ attributes, title, locale, target, missing, cata
   if (to || picked) params.set('targetLanguage', to?.code || picked)
   const href = (cs ? '/cs' : '') + '/translate?' + params
 
+  async function openSaved(file:File) {
+    const { SubtitleProcessor } = await import('@/lib/subtitle-processor')
+    const content = await file.text()
+    if (!SubtitleProcessor.parseSubtitleFile(content,file.name).length) return false
+    const code = to?.code || picked
+    const settings = new URLSearchParams(location.search)
+    const continuing = code === settings.get('targetLanguage')
+    try {
+      const selection = requestId()
+      storeDraft(sessionStorage,JSON.stringify({
+        selection, name:file.name, type:file.type,content, manualOs:blocked?.os, finder,
+        publicTitle:title.slice(0,120), sourceLanguage:source,targetLanguage:code,
+        seriesId:attributes.feature_details?.parent_imdb_id, seriesEnabled:settings.get('seriesContext') !== 'off',
+        movie:attributes.feature_details?.feature_type==='Movie'||catalog?.type==='movie',
+        translationModel:continuing && settings.get('translationModel')==='premium'?'premium':'standard',
+        targetVariant:continuing ? targetVariantFor(code,settings.get('targetVariant')):'',
+      }))
+      if (blocked?.os) track('os_manual_ready',{os:blocked.os,from,source,to:code})
+      forgetFinder()
+      const destination = new URLSearchParams(params)
+      destination.set('selection',selection)
+      window.location.assign(localPath('/translate?'+destination))
+    } catch { setStorageFailed(true) }
+    return true
+  }
+
   async function prepare(code: string) {
     if (code === source || !SUPPORTED_LANGUAGES.some(l => l.code === code)) return
     const destination = new URLSearchParams(params)
@@ -70,9 +113,11 @@ export function SourceActions({ attributes, title, locale, target, missing, cata
     active.current = controller
     setLoading(true)
     setError('')
+    setBlocked(undefined)
+    setStorageFailed(false)
     const os = promptId.current || importClick()
     promptId.current = undefined
-    const props = { from, source, to: code, os, part: 1 }
+    const props = { from, source, to: code, os, part: 1, release:release||undefined }
     let limit: ReturnType<typeof importLimit>
     track('source_import', { ...props, status: 'start' })
     let reason = 'unavailable'
@@ -89,7 +134,8 @@ export function SourceActions({ attributes, title, locale, target, missing, cata
         })
         if (!response.ok) {
           limit = importLimit(response)
-          reason = response.status === 429 ? 'quota' : 'unavailable'
+          if (limit) setBlocked({os,limit,reset:importReset(response)})
+          reason = response.status === 429 ? 'quota' : response.status===410 ? 'removed' : response.status===406 ? 'refused' : 'unavailable'
           throw new Error(reason)
         }
         data = await response.json()
@@ -122,6 +168,7 @@ export function SourceActions({ attributes, title, locale, target, missing, cata
     }
   }
 
+  if(removedRelease(attributes))return null
   const translate = <Button type="button" variant={preferDownload ? 'outline' : 'default'}
     className="h-auto min-h-11 whitespace-normal" disabled={loading} onClick={to ? () => void prepare(to.code) : undefined}>
     {loading ? <Loader2 className="me-2 h-4 w-4 animate-spin"/> : <Languages className="me-2 h-4 w-4"/>}
@@ -129,18 +176,20 @@ export function SourceActions({ attributes, title, locale, target, missing, cata
       : (cs ? 'Přeložit pomocí AI' : tr('Translate with AI'))}
   </Button>
 
-  const download = page ? (
+  const download = error==='removed'? null : page ? (
     <Button asChild variant={preferDownload ? 'default' : 'outline'} className="h-auto min-h-11 whitespace-normal">
-      <a href={page} rel="noopener noreferrer" target="_blank" onClick={() => {
+      <a href={page} data-release={release} rel="noopener noreferrer" target="_blank" onClick={() => {
+          external.open(page,attributes.language,catalog?'catalog':missing?'offer':'results',release)
+          if (blocked?.os) track('os_manual_open',{os:blocked.os,from,source,to:to?.code||picked})
           searchStep(finder,'external',title)
           if (catalog) analytics.catalogSourceOpened(catalog.slug, source)
           else analytics.subtitleSourceOpened('opensubtitles')
         }}>
-        <ExternalLink className="me-2 h-4 w-4" />{catalog ? 'OpenSubtitles' : (cs ? 'Stáhnout' : tr("Download")) + ' · OpenSubtitles'}
+        <ExternalLink className="me-2 h-4 w-4" />{tr('Open on OpenSubtitles')}
       </a>
     </Button>
   ) : files.length > 0 && !error ? (
-    <p className="text-xs text-muted-foreground">{cs ? 'Odkaz ke stažení chybí.' : tr("No external download link.")}</p>
+    <p className="text-xs text-muted-foreground">{tr('External download unavailable')}</p>
   ) : null
 
   return (
@@ -148,11 +197,11 @@ export function SourceActions({ attributes, title, locale, target, missing, cata
       {files.length > 1 && (
         <select className="w-full rounded-md border bg-background p-2 text-sm" disabled={loading}
           aria-label={cs ? 'Část titulků' : tr("Subtitle file")} value={index}
-          onChange={event => { setIndex(Number(event.target.value)); setError(''); setPicked('') }}>
+          onChange={event => { setIndex(Number(event.target.value)); setError(''); setPicked(''); setBlocked(undefined); setStorageFailed(false) }}>
           {files.map((file, i) => <option key={file.file_id} value={i}>{file.file_name || (tr("CD") + ' ') + (i + 1)}</option>)}
         </select>
       )}
-      {preferDownload && download}
+      {preferDownload && !blocked && download}
       {files.length > 0 && !error && (to ? translate :
         <MobileLanguagePicker trigger={translate} label={tr('Choose a target language')} locale={locale}
           value="" exclude={source} onChange={code => void prepare(code)}
@@ -162,17 +211,33 @@ export function SourceActions({ attributes, title, locale, target, missing, cata
               { os: promptId.current, from, source, to: code, empty })
             if (action === 'dismiss') promptId.current = undefined
           }} />)}
-      {(error || !files.length) && (
+      {blocked && <section className="w-full min-w-0 space-y-3 rounded-xl border bg-muted/40 p-3 text-start">
+        <p role="status" className="text-sm font-semibold">
+          {blocked.reset ? tr('Direct import is paused until around %1.',resetLabel(blocked.reset,uiLocale))
+            : blocked.limit==='rate'||blocked.limit==='local' ? tr('Too many requests. Try again shortly.') : tr('Direct import limit reached.')}
+        </p>
+        <p className="text-sm text-muted-foreground">{page
+          ? tr('Download the subtitles from OpenSubtitles, then choose the file here. Your languages are saved.')
+          : tr('Choose another release or use your own file.')}</p>
+        {download}
+        {!storageFailed && <SavedFile key={index} mediaTarget={to?.code || picked} locale={locale} compactLabel={tr('Choose the downloaded file')} onFileSelect={openSaved}
+          selectedFile={null} onFileRemove={()=>{}} count={null}/>}
+        {storageFailed && <a className="block text-primary underline" href={localPath(href+'&manual=1')}>{tr('Choose my file')}</a>}
+        {!blocked.reset && <button type="button" className="text-sm font-medium underline"
+          onClick={()=>void prepare(to?.code || picked)}>{tr('Try again')}</button>}
+      </section>}
+      {!blocked && (error || !files.length) && (
         <p role="status" className="text-sm text-muted-foreground">
-          {error === 'quota'
+          {error==='removed'||error==='refused' ? tr('This release is unavailable. Try another version or choose your own subtitle file.') : error === 'quota'
             ? (cs ? 'Limit přímého načítání byl vyčerpán. ' : (tr("Direct import limit reached.") + ' '))
             : (cs ? 'Přímé načtení není dostupné. ' : (tr("Direct import is unavailable.") + ' '))}
-          {page ? (cs ? 'Stáhněte soubor na OpenSubtitles a vyberte jej v překladači.' : tr("Download the file on OpenSubtitles, then select it in the translator."))
+          {error==='removed'||error==='refused' ? null : page ? (cs ? 'Stáhněte soubor na OpenSubtitles a vyberte jej v překladači.' : tr("Download the file on OpenSubtitles, then select it in the translator."))
             : (cs ? 'Zkuste jinou verzi nebo vlastní soubor.' : tr("Choose another release or use your own file."))}
         </p>
       )}
-      {!preferDownload && download}
-      {(error || !files.length) && <Button asChild variant="secondary">
+      {!preferDownload && !blocked && download}
+      {external.widget}
+      {!blocked && (error || !files.length) && <Button asChild variant="secondary">
         <a href={localPath(href + '&manual=1')}>{cs ? 'Vybrat vlastní soubor' : tr("Choose my file")}</a>
       </Button>}
     </div>
@@ -180,7 +245,7 @@ export function SourceActions({ attributes, title, locale, target, missing, cata
 }
 
 export function CatalogImport({ item, media, locale, target, compact }: {
-  item: { language: string; sourceUrl: string; fileIds: number[]; season?: number; episode?: number }
+  item: { language: string; publicId?:string; sourceUrl: string; fileIds: number[]; season?: number; episode?: number }
   media: { slug: string; type: 'movie' | 'tv'; title: string; year: number; imdbId?: number }
   locale: 'cs' | 'en'
   target?: string
@@ -192,7 +257,7 @@ export function CatalogImport({ item, media, locale, target, compact }: {
     compact={compact} title={media.title + ' (' + media.year + ')' + part} target={target}
     attributes={{
       feature_details: part ? { parent_imdb_id: media.imdbId } : undefined,
-      language: item.language, url: item.sourceUrl,
+      language: item.language, url: item.sourceUrl,legacy_subtitle_id:item.publicId,
       files: item.fileIds.map(file_id => ({ file_id, file_name: null })),
     }} />
 }

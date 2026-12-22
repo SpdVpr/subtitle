@@ -24,7 +24,7 @@ export function GenerationPage({locale}:{locale:string}) {
     {icon:Captions,title:tr('Save your subtitles'),text:tr('Download your translated SRT and the original transcript separately. Both use the same timing.')},
   ]
   const faq = [
-    [tr('First file free · Subtitles or video'),tr('One free file per new account. Translate your subtitles or generate them from a video, including translation.')+' '+tr('The one-minute preview does not use your free file.')],
+    [tr('5 minutes free · Full files use credits'),tr('Choose one free trial per account. Download a 5-minute subtitle translation or generate subtitles for one video with translation. Full subtitle files use credits.')+' '+tr('The one-minute preview does not use your free file.')],
     [tr('How much does it cost?'),tr('Try the first minute with translation for free. No account needed.')+' '+tr('You can preview one new recording every 24 hours.')+' '+transcriptionExamples(uiLocale,tr)],
     [tr('Free 1-minute preview'),tr('To limit repeat previews, we use a temporary browser key and a protected network identifier for 24 hours. You can try two translations of the same preview without signing in.')],
     [tr('Transcribe and translate'),tr('Translation costs %1 credits in Standard or %2 in Premium per started block of %3 subtitles.',

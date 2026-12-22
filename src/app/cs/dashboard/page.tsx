@@ -272,7 +272,7 @@ function CzechDashboardPageInner() {
                   <CardHeader>
                     <CardTitle className="text-foreground">🚀 Začínáme</CardTitle>
                     <CardDescription className="text-muted-foreground">
-                      První kompletní soubor titulků je zdarma; potom používáte kredity
+                      Prvních 5 minut zdarma. Celý soubor přeložíte za kredity.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">

@@ -1,4 +1,5 @@
 'use client'
+import { googleFailure, googleHint } from '@/lib/google-auth'
 import { PendingFile } from './pending-file'
 import { useSite } from '@/i18n/client'
 
@@ -47,16 +48,18 @@ const createRegisterSchema = (locale: 'en' | 'cs', tr: (key: string) => string) 
 type RegisterFormData = z.infer<ReturnType<typeof createRegisterSchema>>
 
 interface RegisterFormProps {
+  inline?: { change:()=>void; back:string; onAttempt:()=>void }
   locale?: 'en' | 'cs'
 }
 
-export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
+export function RegisterForm({ locale = 'en', inline }: RegisterFormProps) {
   const { tr, localPath } = useSite()
 
   const [isLoading, setIsLoading] = useState(false)
+  const [suggestEmail,setSuggestEmail] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState(false)
-  const { signUp, signInWithGoogle, user } = useAuth()
+  const { signUp, signInWithGoogle, user, loading:authLoading } = useAuth()
   const router = useRouter()
   const interacted = useRef(false)
   const formStarted = (method: 'email' | 'google') => {
@@ -71,7 +74,7 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
   const texts = {
     en: {
       title: tr("Create Account"),
-      description: tr('One free file per new account. Translate your subtitles or generate them from a video, including translation.'),
+      description: tr('Choose one free trial per account. Download a 5-minute subtitle translation or generate subtitles for one video with translation. Full subtitle files use credits.'),
       email: tr("Email"),
       password: tr("Password"),
       confirmPassword: tr("Confirm Password"),
@@ -91,7 +94,7 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
     },
     cs: {
       title: 'Vytvořit účet',
-      description: tr('One free file per new account. Translate your subtitles or generate them from a video, including translation.'),
+      description: tr('Choose one free trial per account. Download a 5-minute subtitle translation or generate subtitles for one video with translation. Full subtitle files use credits.'),
       email: 'Email',
       password: 'Heslo',
       confirmPassword: 'Potvrdit heslo',
@@ -115,7 +118,7 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
 
   // Redirect to dashboard if already logged in and reset loading state
   useEffect(() => {
-    if (user && !isLoading && !success) {
+    if (!inline && user && !isLoading && !success) {
       setIsLoading(false) // Reset loading state when user is authenticated
       router.push(localPath(currentRedirect(locale === 'cs' ? '/cs/dashboard' : '/dashboard')))
     }
@@ -132,12 +135,15 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
   const onSubmit = async (data: RegisterFormData) => {
     setIsLoading(true)
     setError(null)
+    setSuggestEmail(false)
 
     try {
+      inline?.onAttempt()
       formStarted('email')
       analytics.signUpStarted('email')
-      const redirectPath = currentRedirect(localPath(locale === 'cs' ? '/cs/translate' : '/translate'))
+      const redirectPath = inline?.back || currentRedirect(localPath(locale === 'cs' ? '/cs/translate' : '/translate'))
       await signUp(data.email, data.password, redirectPath)
+      if (inline) return
       setSuccess(true)
       // Redirect to email verification page after successful registration
       setTimeout(() => router.push(localPath(`/verify-email?redirect=${encodeURIComponent(redirectPath)}`)), 2000)
@@ -164,20 +170,21 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
   }
 
   const handleGoogleSignUp = async () => {
+    if (isLoading || authLoading) return
     setIsLoading(true)
+    setSuggestEmail(false)
     setError(null)
-
     try {
+      inline?.onAttempt()
       formStarted('google')
       analytics.signUpStarted('google')
       await signInWithGoogle()
-      router.push(localPath(currentRedirect(locale === 'cs' ? '/cs/translate' : '/translate')))
-      setIsLoading(false)
-    } catch (error: any) {
-      track('signup_error', { method: 'google', reason: error?.code === 'auth/popup-closed-by-user' ? 'cancelled' : 'failed' })
-      setError(error.message || tr("Failed to sign up with Google"))
-      setIsLoading(false)
-    }
+    } catch (error) {
+      const { phase,reason } = googleFailure(error)
+      track('signup_error',{method:'google',phase,reason})
+      setSuggestEmail(reason !== 'denied' && reason !== 'throttled')
+      setError(googleHint(reason,tr))
+    } finally { setIsLoading(false) }
   }
 
   if (success) {
@@ -214,15 +221,15 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
   }
 
   return (
-    <Card className="sb-auth-panel w-full max-w-md mx-auto">
-      <CardHeader>
+    <Card className={inline?'sb-auth-panel gen-embedded w-full max-w-md mx-auto':'sb-auth-panel w-full max-w-md mx-auto'}>
+      {!inline && <CardHeader>
         <h1>{t.title}</h1>
         <CardDescription>
           {t.description}
         </CardDescription>
-      </CardHeader>
+      </CardHeader>}
       <CardContent className="space-y-6">
-        <PendingFile />
+        {!inline && <PendingFile />}
         {/* Google Sign-up Button: the primary path, it needs no email verification */}
         <div className="space-y-1.5">
           <Button
@@ -230,7 +237,7 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
             className="w-full"
             size="lg"
             onClick={handleGoogleSignUp}
-            disabled={isLoading}
+            disabled={isLoading || authLoading}
           >
             {isLoading ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -239,7 +246,7 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
             )}
             {t.signUpWithGoogle}
           </Button>
-          <p className="text-center text-xs text-muted-foreground">{t.googleHint}</p>
+          {!inline && <p className="text-center text-xs text-muted-foreground">{t.googleHint}</p>}
         </div>
 
         <div className="relative">
@@ -253,21 +260,24 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
 
         {/* Error Message */}
         {error && (
-          <div className="flex items-center space-x-2 text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 p-3 rounded-md">
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 p-3 rounded-md">
             <AlertCircle className="h-4 w-4" />
             <div className="text-sm">
               {error}
               {error.includes('already registered') && (
                 <div className="mt-2">
-                  <Link href={localPath(`/login?redirect=${encodeURIComponent(returnPath)}`)} className="text-primary hover:underline font-medium">
-                    {tr("Go to Sign In →")}
-                  </Link>
+                  {inline ? <button type="button" onClick={inline.change} className="font-semibold underline">{t.signIn}</button> :
+                    <Link href={localPath(`/login?redirect=${encodeURIComponent(returnPath)}`)} className="text-primary hover:underline font-medium">{tr("Go to Sign In →")}</Link>}
                 </div>
               )}
             </div>
           </div>
         )}
 
+        {suggestEmail && <button type="button" className="min-h-11 text-sm font-semibold text-primary underline"
+          onClick={()=>{track('google_email_fallback',{step:'register'});document.getElementById('email')?.focus()}}>
+          {tr('Continue with email')}
+        </button>}
         <form onInputCapture={() => formStarted('email')}
           onSubmit={handleSubmit(onSubmit, () => track('signup_error', { method: 'email', reason: 'validation' }))} className="space-y-4">
           <div className="space-y-2">
@@ -275,7 +285,7 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
               {t.email}
             </label>
             <Input
-              id="email"
+              id="email" autoComplete="email" inputMode="email" autoCapitalize="none"
               type="email"
               placeholder={locale === 'cs' ? 'Zadejte váš email' : tr("Enter your email")}
               {...register('email')}
@@ -291,7 +301,7 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
               {t.password}
             </label>
             <Input
-              id="password"
+              id="password" autoComplete="new-password"
               type="password"
               placeholder={locale === 'cs' ? 'Vytvořte heslo' : tr("Create a password")}
               {...register('password')}
@@ -307,7 +317,7 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
               {t.confirmPassword}
             </label>
             <Input
-              id="confirmPassword"
+              id="confirmPassword" autoComplete="new-password"
               type="password"
               placeholder={locale === 'cs' ? 'Potvrďte heslo' : tr("Confirm your password")}
               {...register('confirmPassword')}
@@ -318,12 +328,6 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
             )}
           </div>
 
-          {error && (
-            <div className="p-3 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/30 rounded-md">
-              {error}
-            </div>
-          )}
-
           <Button type="submit" className="w-full" disabled={isLoading}>
             {isLoading
               ? (locale === 'cs' ? 'Vytvářím účet...' : tr("Creating account..."))
@@ -333,9 +337,8 @@ export function RegisterForm({ locale = 'en' }: RegisterFormProps) {
 
           <p className="text-center text-sm text-gray-600">
             {t.alreadyHaveAccount}{' '}
-            <Link href={localPath(`${locale === 'cs' ? '/cs/login' : '/login'}?redirect=${encodeURIComponent(returnPath)}`)} className="text-primary hover:underline">
-              {t.signIn}
-            </Link>
+            {inline ? <button type="button" onClick={inline.change} disabled={isLoading} className="font-medium text-primary underline">{t.signIn}</button> :
+              <Link href={localPath(`${locale === 'cs' ? '/cs/login' : '/login'}?redirect=${encodeURIComponent(returnPath)}`)} className="text-primary hover:underline">{t.signIn}</Link>}
           </p>
         </form>
       </CardContent>

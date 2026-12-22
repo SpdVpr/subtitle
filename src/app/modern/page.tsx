@@ -46,7 +46,7 @@ export default function EnglishHomeModern() {
                 {/* Badge */}
                 <div className="inline-flex items-center gap-2 bg-orange-500 text-white px-4 py-2 rounded-full text-sm font-semibold">
                   <Gift className="h-4 w-4" />
-                  First Subtitle File Free
+                  Free 5-Minute Sample
                 </div>
 
                 {/* Clean Title */}
@@ -336,7 +336,7 @@ export default function EnglishHomeModern() {
                 <CardHeader className="pt-12">
                   <div className="text-6xl font-black text-black dark:text-white mb-4">1</div>
                   <CardTitle className="text-3xl font-black text-black dark:text-white">
-                    Free First Translation
+                    Free 5-Minute Sample
                   </CardTitle>
                   <CardDescription className="text-lg text-gray-600 dark:text-gray-400 mt-2">
                     Start translating immediately
@@ -345,7 +345,7 @@ export default function EnglishHomeModern() {
                 <CardContent className="space-y-6 pb-12">
                   <ul className="space-y-4">
                     {[
-                      "One complete subtitle file",
+                      "A downloadable 5-minute SRT sample",
                       "Context-aware AI translation",
                       "All features included",
                       "No time limit",
@@ -358,7 +358,7 @@ export default function EnglishHomeModern() {
                     ))}
                   </ul>
                   <Button className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-6 rounded-none text-lg" asChild>
-                    <Link href="/translate">Translate First File Free</Link>
+                    <Link href="/translate">Translate Free 5-Minute Sample</Link>
                   </Button>
                 </CardContent>
               </Card>
@@ -398,7 +398,7 @@ export default function EnglishHomeModern() {
 
             <div className="text-center mt-12">
               <p className="text-lg text-gray-600 dark:text-gray-400">
-                <strong className="text-black dark:text-white">First eligible file free</strong> • Then buy credits as needed • Purchased credits never expire
+                <strong className="text-black dark:text-white">5-minute sample free</strong> • Then buy credits as needed • Purchased credits never expire
               </p>
             </div>
           </div>
@@ -456,7 +456,7 @@ export default function EnglishHomeModern() {
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckCircle className="h-5 w-5" />
-                  <span>First complete file free</span>
+                  <span>5-minute sample free</span>
                 </div>
                 <div className="flex items-center gap-2">
                   <CheckCircle className="h-5 w-5" />

@@ -6,6 +6,7 @@ import { Header } from './header'
 import { Footer } from './footer'
 import { additionalLocales, direction, languageTag, pathLocale } from '@/i18n/site'
 import { LanguageSuggestion } from '@/components/ui/language-switcher'
+import { CheckoutFeedback } from '@/components/credits/checkout-feedback'
 
 interface LocaleAwareLayoutProps {
   children: React.ReactNode
@@ -25,6 +26,7 @@ export function LocaleAwareLayout({ children, translated = false }: LocaleAwareL
   return (
     <div lang={languageTag(locale)} dir={direction(locale)} className="relative flex min-h-screen flex-col bg-background">
       <Header />
+      <CheckoutFeedback key={pathname} />
       <LanguageSuggestion />
       <main className="flex-1 bg-background">{children}</main>
       <Footer locale={locale === 'cs' ? 'cs' : 'en'} />

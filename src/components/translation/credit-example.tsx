@@ -20,7 +20,7 @@ export function CreditExample({pricing=false}:{pricing?:boolean}) {
   return <section className="sb-estimate">
     <div>
       <h2>{tr('How many credits will I need?')}</h2>
-      <p>{tr('First file free · Subtitles or video')}</p>
+      <p>{tr('5 minutes free · Full files use credits')}</p>
       <p>{audio ? tr('The limit assumes %1 subtitles per minute. We charge for the actual number of subtitles and ask before going over the limit.',AUTOMATIC_CUES_PER_MINUTE) :
         tr('Both keep the original timing. Each file is billed in blocks of %1 subtitles, rounded up.', SUBTITLES_PER_CREDIT_BATCH)}</p>
       <Link prefetch={false} href={localPath(pricing ? (audio?'/generate-subtitles':'/translate') : '/pricing')}>

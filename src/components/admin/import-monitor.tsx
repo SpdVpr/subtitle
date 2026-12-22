@@ -61,14 +61,23 @@ export function ImportMonitor() {
         {!!report.searchers && <p>Návštěvníci s výsledky hledání · {fmt(report.searchers)}, z nich dokončili překlad z hledání {fmt(report.converted || 0)} ({pct(report.converted || 0, report.searchers)}). Pouze od zavedení měření výsledků.</p>}
         {!!report.grants && <p>Dokončených souborů na 100 vydaných odkazů · {(100 * report.completedFiles / report.grants).toFixed(1)}. Zahrnuje i opětovná použití.</p>}
       </div>
+      {report.unavailableFiles && <details className="mt-3 border-t py-2 text-sm">
+        <summary className="cursor-pointer font-semibold">Nedostupné soubory · {report.unavailableFiles.people} návštěvníků · {report.unavailableFiles.attempts} pokusů</summary>
+        <p className="my-2">Číslo verze odpovídá hlášením návštěvníků. Samotné odmítnutí souboru nepotvrzuje odstranění ani vyčerpání denní kvóty.</p>
+        <div className="overflow-x-auto"><table className="w-full min-w-[400px] text-end tabular-nums"><thead><tr>
+          <th>Verze</th><th>Soubor API</th><th>Odstranění</th><th>Odmítnutí</th>
+        </tr></thead><tbody>{report.unavailableFiles.rows.map(r=><tr key={r.file+'/'+r.release} className="border-t text-center">
+          <td>{r.release||'—'}</td><td>{r.file||'—'}</td><td>{r.removed}</td><td>{r.refused}</td>
+        </tr>)}</tbody></table></div>
+      </details>}
       <div className="mt-4 grid gap-4 text-sm sm:grid-cols-2">
         <div>
           <h3 className="font-semibold">Koho zastavil limit</h3>
           <dl className="mt-1 divide-y">
             {([
-              ['Denní kvóta OpenSubtitles', report.daily], ['Krátkodobý limit OpenSubtitles', report.rate],
+              ['Potvrzená denní kvóta', report.daily], ['Omezení do obnovy bez údaje o zůstatku', report.reset ?? 0], ['Krátkodobý limit OpenSubtitles', report.rate],
               ['Ochranný limit SubtitleBotu', report.local], ['Nerozlišený limit', report.unknown],
-              ['Zasažení bez úspěšného načtení', report.blockedOnly], ['Jiné chyby načítání', report.otherFailures],
+              ['Zasažení bez přímého načtení', report.blockedOnly], ['Jiné chyby načítání', report.otherFailures],
             ] as const).map(([label, n]) => <div key={label} className="flex justify-between gap-2 py-1">
               <dt>{label}</dt><dd className="font-semibold">{fmt(n)}</dd>
             </div>)}
@@ -79,6 +88,7 @@ export function ImportMonitor() {
           <p>Kliknutí {fmt(report.clicks)} · načtených souborů {fmt(report.files)} · z toho z rozpracovaného překladu {fmt(report.reused)}</p>
           <p>Odpovědí na žádost o stažení {fmt(report.providerCalls)} · vydaných odkazů {fmt(report.grants)} · sdílených požadavků {fmt(report.shared)}</p>
           <p>Pokusů zastavených limitem {fmt(report.rejected)} · z toho během čekání na obnovení {fmt(report.cooldown)}</p>
+          <p>Po omezení · otevřeli zdroj {fmt(report.external || 0)} · vložili stažený soubor {fmt(report.manual || 0)} · přeložili jej {fmt(report.manualDone || 0)}</p>
           {balance ? <p className="rounded-md bg-muted/50 p-3">
             <strong>Poslední hlášený zůstatek {fmt(balance.remaining)}</strong> · {when(balance.at)}
             {report.quota && 'rate' in report.quota && report.quota.rate && <span className="block">Orientační úbytek {report.quota.rate.toFixed(1)} za hodinu</span>}

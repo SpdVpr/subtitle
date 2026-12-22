@@ -8,7 +8,7 @@ import { episodeChoices, episodeCode, type EpisodeChoice, type EpisodeInfo } fro
 import { matchingSources, type SourceResult } from '@/lib/opensubtitles-source'
 import { toOpenSubtitlesLanguageCodes } from '@/lib/subtitle-catalog-languages'
 import { SubtitleProcessor } from '@/lib/subtitle-processor'
-import { importClick, importHeaders, importLimit } from '@/lib/traffic/import-client'
+import { importClick, importHeaders, importLimit, importReset, resetLabel } from '@/lib/traffic/import-client'
 import { track } from '@/lib/traffic/client'
 import type { TranslationModel } from '@/lib/credit-policy'
 import type { BatchFile } from '@/components/batch/batch-translation-interface'
@@ -32,6 +32,7 @@ export function EpisodeContinuation({ seriesEnabled, seriesId, onSelection, curr
   const [staged, setStaged] = useState<BatchFile[]>([])
   const [files, setFiles] = useState<BatchFile[]>([])
   const [busy, setBusy] = useState(false)
+  const [limitReset,setLimitReset] = useState<number>()
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
   const pending = useRef<AbortController | null>(null)
@@ -68,6 +69,7 @@ export function EpisodeContinuation({ seriesEnabled, seriesId, onSelection, curr
     const controller = new AbortController()
     pending.current = controller
     setBusy(true)
+    setLimitReset(undefined)
     setFailed(false)
     const os = importClick()
     const source = { os, from: 'episode', source: from, to: target }
@@ -86,6 +88,7 @@ export function EpisodeContinuation({ seriesEnabled, seriesId, onSelection, curr
         })
         const limit = importLimit(response)
         if (limit) {
+          setLimitReset(importReset(response))
           track('import_quota', { ...sample, limit })
           missed.push(row.number)
           if (response.status === 429) break
@@ -160,7 +163,9 @@ export function EpisodeContinuation({ seriesEnabled, seriesId, onSelection, curr
           {tr('Continue with loaded files (%1)', staged.length)}
         </Button>
       </div>}
-      {failed && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">{tr('Some subtitles could not be loaded. Check the list or upload your own files.')}
+      {failed && <p role="alert" className="text-sm text-amber-700 dark:text-amber-300">
+        {limitReset && <strong className="block">{tr('Direct import is paused until around %1.',resetLabel(limitReset,uiLocale))}</strong>}
+        {tr('Some subtitles could not be loaded. Check the list or upload your own files.')}
         {!rows.length && <Button variant="link" onClick={() => setRetry(n => n + 1)}>{tr('Try again')}</Button>}</p>}
       {files.length > 0 && <Batch locale={uiLocale === 'cs' ? 'cs' : 'en'} initial={{ files, target, variant, model, seriesEnabled }} onReset={() => { setFiles([]); setSelected([]) }} />}
       {episode < 999 && <a className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline"

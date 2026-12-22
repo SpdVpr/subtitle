@@ -6,14 +6,14 @@ import { parseEvents } from '../src/lib/traffic/core.ts'
 const future = Date.now()+600000
 const body = { reset_time_utc: new Date(future).toISOString(), remaining: 0 }
 const srt = '1\n00:00:00,000 --> 00:00:02,000\nHello'
-for (const [status, response, expected] of [[406,body,'daily'],[429,body,'daily'],[429,{},'rate'],[406,{},'unknown']]) {
+for (const [status, response, expected] of [[406,body,'daily'],[406,{reset_time_utc:body.reset_time_utc},'reset'],[429,body,'daily'],[429,{},'rate']]) {
   const request = async () => Response.json(response,{ status })
   const gate = createImportGate(request)
   const first = {}, cached = {}
   assert.deepEqual(await gate(2,'test',first), {error:'quota'})
   assert.equal(first.limit,expected)
   assert.deepEqual(await gate(3,'test',cached), {error:'quota'})
-  assert.deepEqual(cached,{limit:expected,cooldown:true})
+  assert.deepEqual(cached,{limit:expected,cooldown:true,...(['daily','reset'].includes(expected)?{reset:future}:{})})
 }
 
 const gate = createImportGate(async (_,init) => init.method === 'POST'
@@ -25,7 +25,7 @@ assert.ok(files.every(f=>f.content===srt))
 assert.deepEqual(a,{provider:200,granted:true,remaining:0,reset:future})
 assert.deepEqual(b,{shared:true})
 await gate(2,'test',c)
-assert.deepEqual(c,{limit:'daily',cooldown:true})
+assert.deepEqual(c,{limit:'daily',cooldown:true,reset:future})
 
 const rows=[]
 function emit(type,visitor,id,more={}) {
@@ -90,3 +90,25 @@ assert.equal(quotaStatus(quota,now).level,'empty')
 assert.equal(quotaStatus(quota,now+3*hour).level,'stale')
 quota[0].health.reset=now-1
 assert.equal(quotaStatus(quota,now).level,'stale')
+
+// An ambiguous refusal must never prevent an unrelated user from importing.
+for(const [response,expected] of [[{},'refused'],[{remaining:1300},'refused'],[{message:'Subtitle removed by copyright holder'},'removed']]){
+ let calls=0
+ const gated=createImportGate(async()=>{calls++;return Response.json(response,{status:406})})
+ const first={},second={}
+ assert.deepEqual(await gated(5,'test',first),{error:expected})
+ assert.deepEqual(await gated(7,'test',second),{error:expected})
+ assert.equal(calls,2)
+ assert.equal(first.rejectedFile,expected)
+ assert.equal(second.fileId,7)
+ assert(!first.limit&&!second.cooldown)
+ const os='123456789abcedff'
+ const out=importReport([{at:1,visitor:'a',type:'source_import',props:{os,from:'subtitle-search',release:'1234567'}},
+   {at:2,health:{...first,attempt:os+'.1',status:406}},{at:2,type:'import_failed',props:{os},visitor:'a'}],3)
+ assert.equal(out.unavailableFiles.attempts,1)
+ assert.equal(out.unavailableFiles.rows[0][expected],1)
+ assert.equal(out.unavailableFiles.rows[0].release,'1234567')
+ assert.equal(out.blocked,0)
+ assert.equal(out.otherFailures,0)
+}
+console.log('Provider refusals isolated by release, no unrelated cooldown passed')

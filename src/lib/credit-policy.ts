@@ -39,6 +39,6 @@ export function getFilesForCredits(credits: number, model: TranslationModel, lin
 }
 
 export const FREE_TRANSLATION_COPY = {
-  en: 'Your first subtitle file is free. No card required.',
-  cs: 'První soubor titulků přeložíme zdarma. Bez platební karty.',
+  en: 'Try a 5-minute sample free. No card required.',
+  cs: 'Prvních 5 minut překladu titulků zdarma. Bez platební karty.',
 } as const

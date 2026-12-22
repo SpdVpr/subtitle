@@ -52,7 +52,7 @@ export const defaultFAQs = {
     },
     {
       question: "Is the service free?",
-      answer: "Yes. Your first complete subtitle file is free in either quality and requires no card. Continuing translations use pay-as-you-go credits that never expire."
+      answer: "Yes. Try a free 5-minute sample in either quality without a card. Continuing translations use pay-as-you-go credits that never expire."
     },
     {
       question: "How accurate are the translations?",
@@ -86,7 +86,7 @@ export const defaultFAQs = {
     },
     {
       question: "Je služba zdarma?",
-      answer: "Ano. První kompletní soubor titulků je zdarma ve Standard nebo Premium kvalitě a bez platební karty. Další překlady používají kredity, které nevyprší."
+      answer: "Ano. Ve Standardu i Premium můžete vyzkoušet 5 minut zdarma bez platební karty. Další překlady používají kredity, které nevyprší."
     },
     {
       question: "Jak přesné jsou překlady?",

@@ -94,6 +94,11 @@ export function report(events, end = Date.now()) {
     single: segmented('single'), batch: segmented('batch'),
     after_registration_click_daily_30m: { interaction: afterClick(['signup_form_start']), submitted: afterClick(['signup_start']),
       registered: afterClick(['signup']), signed_in: afterClick(['login']), started: afterClick(['translation_start','batch_start']) },
+    verification_returns:counts(events.filter(e=>e.type.startsWith('verify_')).map(e=>e.type+'/'+(e.props.reason||'ok'))),
+    google_breakdown: counts(events.filter(e=>e.type==='google_login_error' || e.type==='google_record_error' ||
+      (e.type==='signup_error' && e.props.method==='google')).map(e=>[e.type,e.props.phase||'legacy',e.props.reason].join('/'))),
+    free_followup: Object.fromEntries(['continue_episode','continue_prices','continue_view','continue_browse','continue_ready','continue_search','continue_cost','continue_pack',
+      'google_email_fallback','os_manual_open','os_manual_ready','os_manual_done'].map(type=>[type,byType(type).length])),
     registration_errors: counts(byType('signup_error').map(e => e.props.method + '/' + e.props.reason)),
     locale: Object.fromEntries(['locale_view','locale_accept','locale_dismiss','locale_select'].map(type =>
       [type, counts(byType(type).map(e => e.props.to))])),

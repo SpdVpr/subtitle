@@ -65,11 +65,7 @@ const metrics: Array<[string, (o: Outcome) => string]> = [
 ]
 
 function CostReport({ current: o }: { current: Outcome }) {
-  const [inputs, setInputs] = useState(['', '', ''])
-  const values = inputs.map(text => /^\d+([.,]\d+)?$/.test(text.trim()) ? Number(text.replace(',', '.')) : NaN)
-  const [bill, fees, other] = values
   const cost = o.ai.total
-  const perCredit = o.credits && Number.isFinite(fees) && fees <= o.revenue ? (o.revenue - fees) / o.credits : null
   return <div className="mt-5 space-y-3">
     <h3 className="font-semibold">Náklady AI · {dayLabel(o.from)} – {dayLabel(o.to)}</h3>
     {cost.calls ? <>
@@ -94,23 +90,9 @@ function CostReport({ current: o }: { current: Outcome }) {
       <p className="text-xs text-muted-foreground">Skupiny se překrývají. Měření začíná nasazením a zahrnuje jen zaznamenaná volání.
         Odhady vycházejí z ceníku ke 14. 12. 2026. Účtované částky ověřte ve vyúčtování.</p>
     </> : <p className="text-sm text-muted-foreground">U starších překladů se spotřeba AI neukládala. Náklady zatím nelze určit.</p>}
-    <h3 className="font-semibold">Kolik zbývá z prodeje kreditů</h3>
-    <p className="text-sm">Zadejte výdaje za stejné období v USD. Skutečné nulové výdaje označte nulou. Hodnoty zůstanou jen v otevřené stránce.</p>
-    <div className="grid gap-3 sm:grid-cols-3">
-      {['AI podle vyúčtování', 'Poplatky a vratky', 'Provoz a další výdaje'].map((label, i) =>
-        <label key={label} className="text-sm">{label}
-          <input inputMode="decimal" placeholder="USD" value={inputs[i]} maxLength={14}
-            className="mt-1 min-h-11 w-full rounded-lg border bg-background p-2 text-base"
-            aria-invalid={!!inputs[i] && !Number.isFinite(values[i])}
-            onChange={e => setInputs(inputs.map((v, j) => i === j ? e.target.value : v))} />
-        </label>)}
-    </div>
-    <p aria-live="polite" className="font-semibold">Tržby po odečtení výdajů · {values.every(Number.isFinite) ? money(o.revenue - fees - bill - other) : 'Doplňte všechny tři částky'}</p>
-    {perCredit !== null && o.usedCredits > 0 && <p className="text-sm">
-      Hodnota vyčerpaných kreditů při průměrné ceně po poplatcích za toto období vychází na {money(perCredit * o.usedCredits)}.
-      Jde o orientační přepočet, část kreditů mohla pocházet ze starších nákupů nebo poukazů.
-    </p>}
-    <p className="text-xs text-muted-foreground">Jde o peněžní bilanci před zdaněním. Kredity zakoupené dnes lze vyčerpat později, takže náklady mohou vzniknout v jiném období.</p>
+    <a className="inline-flex min-h-11 items-center font-semibold text-primary underline" href="#finance">
+      Zisk, marže a poplatky Stripe ve Financích
+    </a>
   </div>
 }
 

@@ -15,6 +15,7 @@ import { VoucherManagement } from '@/components/admin/voucher-management'
 import { FeedbackManagement } from '@/components/admin/feedback-management'
 import { RecentTranslations } from '@/components/admin/recent-translations'
 import { RegistrationMonitoring } from '@/components/admin/registration-monitoring'
+import {FinancePanel} from '@/components/admin/finance-panel'
 import { TrafficDashboard } from '@/components/admin/traffic-dashboard'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -29,8 +30,18 @@ export default function AdminDashboard() {
   const [revenueData, setRevenueData] = useState<RevenueData[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [activeTab, setActiveTab] = useState<'traffic' | 'overview' | 'security' | 'vouchers' | 'voucher-generator' | 'feedback' | 'recent-translations' | 'registration-monitoring'>('traffic')
+  const [activeTab, setActiveTab] = useState<'traffic' | 'finance' | 'overview' | 'security' | 'vouchers' | 'voucher-generator' | 'feedback' | 'recent-translations' | 'registration-monitoring'>('traffic')
 
+  const [financeRefresh,setFinanceRefresh]=useState(0)
+  useEffect(()=>{
+    function navigate(){
+      if(window.location.hash==='#finance')setActiveTab('finance')
+      else setActiveTab(tab=>tab==='finance'?'traffic':tab)
+    }
+    navigate()
+    window.addEventListener('hashchange',navigate)
+    return ()=>window.removeEventListener('hashchange',navigate)
+  },[])
   // Check admin access
   useEffect(() => {
     if (!loading && (!user || !isAdmin(user))) {
@@ -102,7 +113,7 @@ export default function AdminDashboard() {
               </p>
             </div>
             <Button
-              onClick={loadAdminData}
+              onClick={()=>activeTab==='finance'?setFinanceRefresh(n=>n+1):void loadAdminData()}
               disabled={isLoading}
               variant="outline"
               className="w-full sm:w-auto"
@@ -114,7 +125,11 @@ export default function AdminDashboard() {
 
           {/* Tab Navigation */}
           <div className="border-b border-gray-200 dark:border-border">
-            <nav className="-mb-px flex space-x-8 overflow-x-auto">
+            <nav className="-mb-px flex space-x-6 overflow-x-auto" onClick={e=>{
+              if(e.target instanceof Element&&e.target.closest('button')&&location.hash==='#finance'){
+                history.replaceState(history.state,'',location.pathname+location.search)
+              }
+            }}>
               <button
                 onClick={() => setActiveTab('traffic')}
                 className={`py-2 px-1 border-b-2 font-medium text-sm whitespace-nowrap ${
@@ -125,6 +140,11 @@ export default function AdminDashboard() {
               >
                 📈 Návštěvnost
               </button>
+              <a href="#finance" onClick={()=>setActiveTab('finance')} aria-current={activeTab==='finance'?'page':undefined}
+                className={'py-2 px-1 border-b-2 font-medium text-sm whitespace-nowrap '+(activeTab==='finance'
+                  ?'border-primary text-primary':'border-transparent text-muted-foreground hover:text-foreground hover:border-border')}>
+                Finance
+              </a>
               <button
                 onClick={() => setActiveTab('overview')}
                 className={`py-2 px-1 border-b-2 font-medium text-sm whitespace-nowrap ${
@@ -199,7 +219,7 @@ export default function AdminDashboard() {
           </div>
 
           {/* Error Alert */}
-          {error && (
+          {activeTab!=='finance' && error && (
             <Alert variant="destructive">
               <AlertTriangle className="h-4 w-4" />
               <AlertDescription>{error}</AlertDescription>
@@ -225,6 +245,7 @@ export default function AdminDashboard() {
 
           {/* Tab Content */}
           {activeTab === 'traffic' && <TrafficDashboard />}
+          {activeTab === 'finance' && <FinancePanel refresh={financeRefresh}/>}
 
           {activeTab === 'overview' && (
             <>

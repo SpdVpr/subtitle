@@ -11,13 +11,16 @@
 import { createHash } from 'node:crypto'
 
 const FLOW_EVENTS = [
-  'locale_view','locale_accept','locale_dismiss','locale_select',
+  'payment_step','locale_view','locale_accept','locale_dismiss','locale_select',
   'recovery_start', 'recovery_done', 'recovery_failed', 'recovery_unconfirmed',
   'translator_open', 'translator_pause', 'translator_resume', 'translator_exit', 'file_removed', 'upload_error',
   'language_open', 'language_pick', 'language_dismiss', 'variant_change', 'quality_change',
   'signup_view', 'signup_click', 'signin_click', 'verify_view', 'verify_click', 'start_view',
+  'google_login_start','google_login_error','google_record_error','google_email_fallback','verify_restore','verify_restore_miss','verify_same_tab','verify_no_session',
+  'continue_selected','continue_cancel','continue_media','continue_invalid','continue_archive','continue_visible','purchase_visible',
+  'continue_episode','continue_prices','continue_view','continue_browse','continue_ready','continue_search','continue_cost','continue_pack',
   'translator_nav', 'signup_form_start', 'signup_error',
-  'os_target_open','os_target_pick','os_target_dismiss','os_episode_start', 'batch_ready', 'batch_file_done', 'batch_file_fail', 'batch_download',
+  'missing_file','os_manual_open','os_manual_ready','os_manual_done','os_target_open','os_target_pick','os_target_dismiss','os_episode_start', 'batch_ready', 'batch_file_done', 'batch_file_fail', 'batch_download',
   'quiz_view', 'quiz_answer', 'quiz_next', 'quiz_click', 'anime_open', 'anime_files', 'anime_download', 'pack_click',
 ] as const
 
@@ -25,6 +28,7 @@ export const EVENT_TYPES = [
   ...FLOW_EVENTS,
   'page_view', 'ping', 'web_vitals',
   // translation
+  'sample_invite','sample_start','sample_done','sample_download','sample_offer','sample_checkout','sample_return','sample_finish','sample_full',
   'translate_intent', 'file_upload', 'file_ready', 'translation_start', 'translation_done', 'translation_fail', 'download', 'batch_start',
   // finding subtitles
   'search', 'search_open', 'source_import', 'source_offer', 'catalog_check', 'catalog_open', 'catalog_translate',
@@ -160,11 +164,14 @@ function cleanProps(raw: unknown): Record<string, string | number | boolean> {
 // account fields, subtitle text, filenames, authentication tokens or quiz answers.
 const flowTypes = new Set<string>([...FLOW_EVENTS, 'file_ready','translation_start','batch_start'])
 const flowValues: Record<string, readonly string[]> = {
+  stage:['intent','created','retry','popup','redirect','departed','unload_back','cancel','return','confirmed','pending','error','fallback','file',
+    'exit_view','exit_price','exit_method','exit_loading','exit_declined','exit_later','exit_other'],
   mode: ['single','batch'], auth: ['loading','guest','verified','unverified'],
   model: ['standard','premium'], next: ['standard','premium'], side: ['source','target'],
   step: ['file','checking','target','source_picker','target_picker','register','login','verify','credits','ready','processing','error','done','download'],
   last: ['language_open','language_pick','language_dismiss','quality_change','variant_change','signup_click','signin_click','verify_click','translation_start','batch_start'],
-  method: ['google','email'], reason: ['failed','validation','cancelled','navigation','pagehide','restore','missing','replaced','unreadable','storage','owner','format','media','image','archive','encoding','invalid','empty','size','many','other'],
+  phase:['init','popup','profile','check','record'],
+  method: ['google','email'], reason: ['expired','blocked','network','unsupported','configuration','account','throttled','denied','unavailable','permissions','failed','validation','cancelled','navigation','pagehide','restore','missing','replaced','unreadable','storage','owner','format','media','image','archive','encoding','invalid','empty','size','many','other'],
   source: ['upload','catalog','restored','anime','store','translator','next-file','batch'],
   format: ['srt','zip'], placement: ['teaser','footer','live','dashboard'],
   destination: ['twitch','youtube','kick','live','ultiquiz','register','login'],
@@ -180,7 +187,7 @@ function flowProps(raw: unknown) {
       if (Object.hasOwn(flowValues,k) && flowValues[k].includes(v)) continue
     }
     if (typeof v === 'number' && ['ms','ready_ms','seq','part','count','available','credits','kb','files'].includes(k) && v >= 0 && v <= 86400000) continue
-    if (typeof v === 'boolean' && ['changed','filtered','free','empty'].includes(k)) continue
+    if (typeof v === 'boolean' && ['separate','changed','filtered','free','empty'].includes(k)) continue
     delete values[k]
   }
   return values
@@ -188,13 +195,13 @@ function flowProps(raw: unknown) {
 
 // A selection ID is random and discarded on removal. No names, titles or error messages.
 const videoFields: Record<string, readonly string[]> = {
-  from: ['search','results','catalog','catalog-results','season-results','anime','anime-results'],
-  step: ['reading','signin','register','login','verify','verify_click','full_request','account_ready','balance','credits',
+  from: ['translator','search','results','catalog','catalog-results','season-results','anime','anime-results'],
+  step: ['safe_reader','first_part','restored','reconnecting','mp3_fallback','handoff','handoff_lost','reading','signin','register','login','verify','verify_click','full_request','account_ready','balance','credits',
     'quote','language','quality','encoding','transcribing','translating','download','remove','offline','translator_offline'],
-  reason: ['track','format','codec','duration','audio','credits','account','offline','provider','preview',
+  reason: ['access','empty','decode','encode','track','format','codec','duration','audio','credits','account','offline','provider','preview',
     'limit','translation','unconfirmed','trial','restart','busy','storage','network','balance','translator_offline','expired','versions'],
   format: ['mkv','mp4','webm','mov','avi','m4a','mp3','wav','ogg','flac','aac','other'],
-  codec: ['aac','ac3','eac3','mp3','opus','vorbis','flac','pcm','other'],
+  codec: ['dts','aac','ac3','eac3','mp3','opus','vorbis','flac','pcm','other'],
   model: ['standard','premium'], mode: ['preview','free','paid'],
 }
 function videoProps(raw:unknown) {
@@ -400,6 +407,8 @@ export interface TrafficDay {
   catalogStatus: Record<string, number>
   catalogMissing: Record<string, number>
   signupMethods: Record<string, number>
+  googleIssues?: Record<string,number>
+  restoreIssues?: Record<string,number>
   failReasons: Record<string, number>
   intents: Record<string, number>
   db: DbDay | null
@@ -440,7 +449,7 @@ export function emptyDay(day: string): TrafficDay {
     day, visitors: 0, visits: 0, pageViews: 0, logged: 0, acted: 0, activeSec: 0, engaged: 0, bounced: 0,
     counts: {}, uniq: {}, activeBuckets: {}, sources: {}, landings: {}, devices: {}, countries: {}, langs: {}, blangs: {},
     pages: {}, titles: {}, hours: Array(24).fill(0), targets: {}, tools: {}, searchLangs: {}, searchEmpty: 0,
-    catalogStatus: {}, catalogMissing: {}, signupMethods: {}, failReasons: {}, intents: {}, db: null,
+    catalogStatus: {}, catalogMissing: {}, googleIssues: {}, signupMethods: {}, failReasons: {}, intents: {}, db: null,
   }
 }
 
@@ -554,6 +563,22 @@ export function aggregateDay(day: string, events: EventRow[], presence: Presence
         const status = str(props.status, 20)
         bump(out.catalogStatus, status)
         if (status === 'missing' || status === 'machine-only') bump(out.catalogMissing, `${str(props.title, 60) ?? '?'} · ${str(props.lang, 10) ?? '?'}`)
+        break
+      }
+      case 'verify_restore_miss': {
+        const reason=String(props.reason)
+        const key=['expired','replaced','owner','storage','unreadable','missing'].includes(reason) ? reason : 'other'
+        bump(out.restoreIssues??={},key+(event.device==='mobile'?'/mobile':'/other'))
+        break
+      }
+      case 'google_login_error':
+      case 'google_record_error':
+      case 'signup_error': {
+        if (event.type==='signup_error' && props.method!=='google') break
+        const action=event.type==='signup_error'?'register':event.type==='google_login_error'?'login':'record'
+        const phase=flowValues.phase.includes(String(props.phase)) ? String(props.phase) : 'legacy'
+        const reason=flowValues.reason.includes(String(props.reason)) ? String(props.reason) : 'failed'
+        bump(out.googleIssues!,[action,phase,reason].join('/'))
         break
       }
       case 'signup':

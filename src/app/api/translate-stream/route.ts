@@ -1,3 +1,4 @@
+import { translateFile } from '@/lib/subtitle-sample-server'
 import { openSeries } from '@/lib/series-store'
 import { measureTranslation } from '@/lib/ai-usage-server'
 import { targetVariantFor, translatedName } from '@/lib/translation-variants'
@@ -109,6 +110,7 @@ export async function POST(request: NextRequest) {
             paymentReservation = await reserveTranslationPayment({
               userId,
               attempt: formData.get('attempt'),
+              paidFull: formData.get('full')==='1',
               subtitleCount: entries.length,
               model: translationModel,
               maxCredits: limit === null ? undefined : Number(limit),
@@ -121,7 +123,7 @@ export async function POST(request: NextRequest) {
                 stage: 'payment',
                 progress: 5,
                 details: paymentReservation.kind === 'free'
-                  ? 'Your first subtitle file is free.'
+                  ? '0 credits'
                   : `${paymentReservation.creditsCharged} credits reserved`,
               }))
             } catch { controllerClosed = true }
@@ -193,23 +195,22 @@ export async function POST(request: NextRequest) {
 
           const series = await openSeries(userId, publicTitle || file.name, targetVariant || targetLanguage,
             formData.get('seriesId'), formData.get('seriesContext') !== 'off', entries)
-          const translated = await premium.translateSubtitles(
-            entries,
-            targetVariant || targetLanguage,
-            sourceLanguage || 'en',
-            publicTitle || file.name,
-            progressCallback, series
-          )
-
+          const {sample,translated}=await translateFile({
+            uid:userId,source:sourceLanguage||'en',target:targetVariant||targetLanguage,title:publicTitle||file.name,
+            series,seriesId:formData.get('seriesId'),entries,operation,imported:formData.get('imported')==='1',
+            video:formData.get('firstVideo')==='1', translator:premium,progress:progressCallback
+          })
+          if(paymentReservation.jobId)operation.job=paymentReservation.jobId
           operation.completed = true
           // Clear progress timeout on successful completion
           if (progressTimeoutId) {
             clearTimeout(progressTimeoutId)
           }
 
-          const review = reviewTranslation(entries, translated)
-          const translatedContent = SubtitleProcessor.generateSRT(translated, targetVariant || targetLanguage)
-          const translatedFileName = translatedName(file.name, targetLanguage, targetVariant)
+          const review = reviewTranslation(entries.slice(0,translated.length), translated)
+          const translatedContent = SubtitleProcessor.generateSRT(translated, sample ? undefined : targetVariant || targetLanguage)
+          const outputName = translatedName(file.name, targetLanguage, targetVariant)
+          const translatedFileName = sample ? outputName.replace(/\.srt$/i,'.preview.srt') : outputName
 
           // A lost stream never skips persistence or payment finalization.
           console.log('🎉 Translation completed successfully')
@@ -228,6 +229,7 @@ export async function POST(request: NextRequest) {
               type: 'single',
               status: 'completed',
               ...(publicTitle ? { publicTitle } : {}),
+                ...(sample ? { sample } : {}),
               translationModel,
               paymentKind: paymentReservation.kind,
               creditsCharged: paymentReservation.creditsCharged,
@@ -264,10 +266,10 @@ export async function POST(request: NextRequest) {
           // A delivered translation consumes the free attempt even if optional
           // history/storage bookkeeping failed.
           if (paymentReservation?.kind === 'free' && paymentReservation.claimId) {
-            await completeFreeTranslation(userId, paymentReservation.claimId)
+            await completeFreeTranslation(userId, paymentReservation.claimId, !!sample)
           }
 
-          const seriesContext = await series?.save(premium.contribution)
+          const seriesContext = sample ? undefined : await series?.save(premium.contribution)
 
           // Now try to send result to client
           let resultSent = false
@@ -282,7 +284,7 @@ export async function POST(request: NextRequest) {
                 status: 'completed',
                 translatedContent,
                 translatedFileName,
-                targetLanguage, targetVariant, review, seriesContext, contextFallback: premium.contextFallback,
+                targetLanguage, targetVariant, review, sample, seriesContext, contextFallback: premium.contextFallback,
                 subtitleCount: translated.length,
                 characterCount: translatedContent.length,
                 jobId: jobId || 'pending',

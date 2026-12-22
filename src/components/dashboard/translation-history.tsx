@@ -230,7 +230,7 @@ export function TranslationHistory({ className, showHeader = true }: Translation
                       {job.originalFileName}
                     </h4>
                     <Badge variant={job.status === 'completed' ? 'default' : 'secondary'}>
-                      {job.status}
+                      {job.sample ? tr("Preview") : job.status}
                     </Badge>
                     {job.status==='completed' && <button type="button" aria-expanded={job.id===ratingJob}
                       className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium hover:underline"
@@ -246,7 +246,7 @@ export function TranslationHistory({ className, showHeader = true }: Translation
                       </span>
                     </span>
                     <span>
-                      {job.subtitleCount} {tr("subtitles")}
+                      {job.sample ? tr("%1 of %2 subtitles translated",job.subtitleCount,job.sample.total) : <>{job.subtitleCount} {tr("subtitles")}</>}
                     </span>
                     <span>
                       {job.createdAt && formatDistanceToNow(new Date(job.createdAt), { addSuffix: true })}

@@ -7,7 +7,11 @@ import { newMeter } from '@/lib/ai-usage'
 // regeneration in the editor and partially failed jobs. No text, names or UID.
 export function measureTranslation(quality: 'standard' | 'premium' | 'editor') {
   const meter = newMeter()
-  const operation = { meter, quality, kind: 'unknown' as 'free' | 'credits' | 'unknown', completed: false }
+  const operation: {
+    job?:string; meter:typeof meter; quality:typeof quality; provider:string
+    kind:'free'|'credits'|'unknown'; completed:boolean
+    file?:{language:string;config:string;imported:boolean;reused:boolean;stage:'sample'|'short'|'full';total:number;count:number}
+  } = { meter, quality, provider: process.env.TRANSLATION_PROVIDER==='gemini'?'gemini':'gateway', kind: 'unknown' as 'free' | 'credits' | 'unknown', completed: false }
   after(async () => {
     if (!meter.calls) return
     try {

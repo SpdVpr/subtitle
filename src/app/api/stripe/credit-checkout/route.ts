@@ -32,10 +32,14 @@ export async function POST(request: NextRequest) {
       const value = body.campaign?.[key]
       if (typeof value === 'string' && value.trim()) campaign[key] = value.slice(0, 150)
     }
+    // Hosted Checkout can open directly in a saved Link account. On phones,
+    // show the card form and eligible wallets (Google Pay / Apple Pay) together.
+    const phone = body.device === 'mobile'
     const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       line_items: [{ price: pack.priceId, quantity: 1 }],
-      payment_method_types: ['card', 'link'],
+      payment_method_types: phone ? ['card'] : ['card', 'link'],
+      wallet_options: phone ? { link: { display: 'never' } } : undefined,
       adaptive_pricing: { enabled: false },
       client_reference_id: user.uid,
       ...(user.email ? { customer_email: user.email } : {}),
@@ -45,6 +49,14 @@ export async function POST(request: NextRequest) {
     }, { idempotencyKey: ['subtitlebot', user.uid, body.attempt, pack.credits].join(':') })
     if (!session.url || !validSession(session.id) || session.amount_total !== pack.price * 100 ||
         session.currency !== 'usd') return reply({ error: 'unavailable' }, 503)
+    if(body.measure===true && process.env.VERCEL_ENV==='production' && session.id.startsWith('cs_live_')){
+      after(async()=>{
+        try {
+          const {indexCheckout}=await import('@/lib/traffic/checkout-store')
+          await indexCheckout(session.id,body.attempt,body.source,pack.credits,!!body.separate,body.device)
+        }catch{console.warn('Checkout statistics unavailable')}
+      })
+    }
     if (body.finder && process.env.VERCEL_ENV === 'production') {
       // No raw term or tracking field is sent to Stripe. Never delay checkout.
       after(async () => {

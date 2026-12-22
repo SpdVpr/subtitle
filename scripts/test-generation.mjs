@@ -95,7 +95,7 @@ for (const [codecs,canLoad,expected] of [
     canDecode:async()=>codec==='aac'||registered,
   }))
   const media=compile('lib/generation-media',{
-    '@/lib/generation':generation,
+    '@/lib/generation':generation,'@/lib/video-recovery':{},
     mediabunny:{Input:class { getAudioTracks(){return tracks} dispose(){} },BlobSource:class {},canEncodeAudio:async()=>true},
     get '@mediabunny/ac3'() {
       loads++

@@ -10,7 +10,7 @@ import * as traffic from '../src/lib/traffic/core.ts'
 import * as site from '../src/i18n/site.ts'
 
 const store=new Map()
-const entry=(name,id)=>({key:name+'/'+id,id,get:async function(){return snap(this)}})
+const entry=(name,id)=>({key:name+'/'+id,id,set:async value=>store.set(name+'/'+id,value),get:async function(){return snap(this)}})
 const snap=ref=>({ref,id:ref.id,exists:store.has(ref.key),data:()=>store.get(ref.key),get:k=>store.get(ref.key)?.[k]})
 const rows=col=>[...store].filter(([key])=>key.startsWith(col+'/')).map(x=>x[1])
 const collection=name=>({
@@ -137,3 +137,28 @@ assert.equal(await post({source:'preview',stars:5}),200)
 assert.equal(rows('result_feedback').length,3)
 assert.equal(await post({source:'transcription'}),401)
 console.log('Result feedback passed: edit, deduplication, reasons, optional contact, ownership, private dashboard and statistics.')
+
+process.env.ANALYTICS_SALT='local-fixture'
+const source=load('app/api/source-feedback/route')
+const link={answer:'removed',language:'en',locale:'cs',place:'results',ref:'1234567',device:'mobile'}
+const reportLink=(data,site='same-origin')=>source.POST(new Request('https://example.test',{method:'POST',
+  headers:{'sec-fetch-site':site,'content-type':'application/json','user-agent':'Mozilla/5.0','x-forwarded-for':'192.0.2.2'},
+  body:JSON.stringify(data)}))
+assert.equal((await reportLink(link,'cross-site')).status,400)
+assert.equal((await reportLink({...link,answer:'typo'})).status,400)
+assert.equal((await reportLink({...link,email:'private',uid:'secret'})).status,204)
+assert.equal((await reportLink({...link,answer:'ok'})).status,204)
+assert.equal(rows('source_feedback').length,1)
+assert.equal(rows('source_feedback')[0].answer,'ok')
+assert(!JSON.stringify(rows('source_feedback')).includes('private'))
+assert.equal((await post({source:'error',attempt:'eeeeeeeeeeeeeeee',details:{reason:'decode',step:'reading',format:'mp4',name:'private'}})),200)
+const edited=rows('result_feedback').find(x=>x.source==='error')
+assert.equal(edited.details.reason,'decode')
+assert.equal(edited.details.step,'reading')
+assert.equal(edited.details.reference.length,12)
+assert(edited.changedAt>=edited.at)
+assert(!JSON.stringify(edited).includes('private'))
+const reports=await (await api.GET(query)).json()
+assert.equal(reports.links.length,1)
+assert.equal(reports.links[0].ref,'1234567')
+console.log('Anonymous reports: origin, validation, deduplication, corrections, diagnostics and admin-only read passed.')

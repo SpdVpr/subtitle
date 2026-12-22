@@ -1,6 +1,8 @@
 'use client'
 
-import { useState, useEffect, createContext, useContext } from 'react'
+import { GoogleFailure, googleFailure, googleProfileUpdate, type GooglePhase } from '@/lib/google-auth'
+import { track } from '@/lib/traffic/client'
+import { useState, useEffect, createContext, useContext, useRef } from 'react'
 import type { User as FirebaseUser } from 'firebase/auth'
 import { AuthContextType } from '@/types/auth'
 import type { UserProfile } from '@/types/database'
@@ -23,23 +25,27 @@ export function useAuthProvider(): AuthContextType {
   const [user, setUser] = useState<FirebaseUser | null>(null)
   const [, setUserVersion] = useState(0)
   const [loading, setLoading] = useState(true)
+  const googleBusy = useRef(false)
   const [firebaseServices, setFirebaseServices] = useState<{
     auth: any
     isConfigured: boolean
+    popup: () => Promise<import('firebase/auth').UserCredential>
   } | null>(null)
 
   useEffect(() => {
-    console.log('🔥 useAuth useEffect triggered')
+    let disposed = false
+    let unsubscribe: (()=>void)|undefined
+    let safety: ReturnType<typeof setTimeout>|undefined
     // Initialize Firebase only on client side
     const initFirebase = async () => {
       try {
         console.log('🔥 Importing Firebase services...')
-        const [{ auth, isFirebaseConfigured }, { onAuthStateChanged }] = await Promise.all([
+        const [{ auth, isFirebaseConfigured, googleProvider }, { onAuthStateChanged, signInWithPopup, browserPopupRedirectResolver }] = await Promise.all([
           import('@/lib/firebase'),
           import('firebase/auth'),
         ])
         console.log('🔥 Firebase configured:', isFirebaseConfigured, 'Auth available:', !!auth)
-        setFirebaseServices({ auth, isConfigured: isFirebaseConfigured })
+        if (disposed) return
 
         if (!isFirebaseConfigured || !auth) {
           console.log('🔥 Firebase not configured, stopping initialization')
@@ -47,9 +53,18 @@ export function useAuthProvider(): AuthContextType {
           return
         }
 
+        // The resolver is passed only on a user click. Do not fetch the
+        // database chunk before opening the Google window on a slow phone.
+        setFirebaseServices({ auth, isConfigured: true,
+          popup: () => signInWithPopup(auth,googleProvider,browserPopupRedirectResolver) })
         // Check for persistent demo user first
         console.log('🔍 Checking for persistent demo user...')
-        const persistentDemoUser = localStorage.getItem('demoUser')
+        try {
+          const expiry=Number(localStorage.getItem('subtitlebot.verification-expiry.v1'))
+          if (expiry && expiry<=Date.now()) void import('@/lib/draft-transfer').then(m=>m.clearTransfer(undefined,true)).catch(()=>{})
+        } catch { /* Optional local cleanup. */ }
+        let persistentDemoUser: string | null = null
+        try { persistentDemoUser = localStorage.getItem('demoUser') } catch { /* Private browsing. */ }
         console.log('🔍 Demo user in localStorage:', !!persistentDemoUser)
         if (persistentDemoUser) {
           try {
@@ -64,7 +79,9 @@ export function useAuthProvider(): AuthContextType {
           }
         }
 
-        const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+        unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+          if (disposed || googleBusy.current) return
+          clearTimeout(safety)
           console.log('🔥 Auth state changed:', !!firebaseUser)
 
           if (firebaseUser) {
@@ -119,19 +136,21 @@ export function useAuthProvider(): AuthContextType {
         })
 
         // Safety timeout: prevent stuck loading states if onAuthStateChanged is delayed
-        setTimeout(() => {
+        safety = setTimeout(() => {
+          if (disposed || googleBusy.current) return
           console.log('⏰ Auth safety timeout triggered - forcing loading to false')
           setLoading(false)
         }, 3000) // Reduced from 4s to 3s
 
-        return unsubscribe
       } catch (error) {
+        if (disposed) return
         console.error('Failed to initialize Firebase:', error)
         setLoading(false)
       }
     }
 
-    initFirebase()
+    void initFirebase()
+    return ()=>{disposed=true;clearTimeout(safety);unsubscribe?.()}
   }, [])
 
   const signIn = async (email: string, password: string) => {
@@ -151,6 +170,12 @@ export function useAuthProvider(): AuthContextType {
       setLoading(false)
       throw error
     }
+  }
+
+  const verificationDestination = (path:string) => {
+    const url = new URL(safeInternalRedirect(path,'/translate'),window.location.origin)
+    if (url.searchParams.has('selection')) url.searchParams.set('verifiedReturn','1')
+    return url.href
   }
 
   const signUp = async (email: string, password: string, continueUrl = '/translate') => {
@@ -201,10 +226,12 @@ export function useAuthProvider(): AuthContextType {
       sessionStorage.setItem('subtitlebot_registration_in_progress', '1')
       const { user: firebaseUser } = await createUserWithEmailAndPassword(firebaseServices.auth, email, password)
 
+      // Keep the selected file accessible if the email opens a new tab.
+      await import('@/lib/draft-transfer').then(m=>m.keepForVerification(firebaseUser.uid,continueUrl)).catch(()=>{})
       // Send email verification with custom settings
       firebaseServices.auth.languageCode = languageTag(pathLocale(window.location.pathname))
       await sendEmailVerification(firebaseUser, {
-        url: `${window.location.origin}${safeInternalRedirect(continueUrl, '/translate')}`,
+        url: verificationDestination(continueUrl),
         handleCodeInApp: false
       })
 
@@ -270,9 +297,12 @@ export function useAuthProvider(): AuthContextType {
       sessionStorage.removeItem('subtitlebot.previous.v1')
       sessionStorage.removeItem('subtitlebot.finder.v1')
       sessionStorage.removeItem('subtitlebot.credit-return.v1')
+      sessionStorage.removeItem('subtitlebot.checkout-progress.v1')
       sessionStorage.removeItem('subtitlebot.next-file')
     } catch {}
 
+    await import('@/lib/video-recovery').then(m=>m.sweepVideoStorage(true)).catch(()=>{})
+    await import('@/lib/draft-transfer').then(m=>m.clearTransfer()).catch(()=>{})
     // Clear demo user from localStorage
     localStorage.removeItem('demoUser')
     setUser(null)
@@ -313,8 +343,9 @@ export function useAuthProvider(): AuthContextType {
 
     const { sendEmailVerification } = await import('firebase/auth')
     firebaseServices.auth.languageCode = languageTag(pathLocale(window.location.pathname))
+    await import('@/lib/draft-transfer').then(m=>m.keepForVerification(currentUser.uid,continueUrl)).catch(()=>{})
     await sendEmailVerification(currentUser, {
-      url: `${window.location.origin}${safeInternalRedirect(continueUrl, '/translate')}`,
+      url: verificationDestination(continueUrl),
       handleCodeInApp: false
     })
   }
@@ -338,132 +369,112 @@ export function useAuthProvider(): AuthContextType {
   }
 
   const signInWithGoogle = async () => {
-    if (!firebaseServices?.isConfigured || !firebaseServices.auth) {
-      throw new Error('Firebase is not configured. Please set up your environment variables.')
-    }
-
+    if (!firebaseServices?.auth) throw new GoogleFailure('init','unavailable')
+    if (googleBusy.current) throw new GoogleFailure('popup','cancelled')
+    const {auth,popup} = firebaseServices
+    if (typeof navigator!=='undefined' && navigator.onLine===false) throw new GoogleFailure('popup','network')
+    let phase:GooglePhase = 'popup'
+    let signedIn: FirebaseUser | undefined
+    googleBusy.current = true
     setLoading(true)
     try {
-      sessionStorage.setItem('subtitlebot_registration_in_progress', '1')
-      const [{ googleProvider }, { signInWithPopup, browserPopupRedirectResolver }, { UserService }] = await Promise.all([
-        import('@/lib/firebase'),
-        import('firebase/auth'),
-        import('@/lib/database'),
-      ])
-      // Resolver passed explicitly: auth is initialized without one (see lib/firebase.ts)
-      const result = await signInWithPopup(firebaseServices.auth, googleProvider, browserPopupRedirectResolver)
+      const result = await popup()
+      signedIn = result.user
+      if (!signedIn?.email) throw new GoogleFailure('profile','account')
+      phase = 'profile'
+      const {UserService} = await import('@/lib/database')
+      const existingUser = await UserService.getUser(signedIn.uid)
+      if (auth.currentUser?.uid !== signedIn.uid) throw new GoogleFailure('profile','cancelled')
+      if (!existingUser) {
+        phase = 'check'
+        // Generate browser fingerprint for anti-abuse tracking
+        const { getOrGenerateFingerprint } = await import('@/lib/browser-fingerprint')
+        const browserFingerprint = await getOrGenerateFingerprint()
 
-      // Create or update user profile in Firestore
-      if (result.user) {
-        console.log('🔥 Creating/updating Google user profile:', result.user.uid, result.user.email)
+        // Check registration with anti-abuse system
+        const checkResponse = await fetch('/api/registration/check', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(15000) : undefined,
+          body: JSON.stringify({ browserFingerprint, email: result.user.email })
+        })
 
-        // Check if user already exists
-        const existingUser = await UserService.getUser(result.user.uid)
+        let isAllowed = false
+        let suspiciousScore = 0
+        let duplicateDetected = false
 
-        if (!existingUser) {
-          // Generate browser fingerprint for anti-abuse tracking
-          const { getOrGenerateFingerprint } = await import('@/lib/browser-fingerprint')
-          const browserFingerprint = await getOrGenerateFingerprint()
+        if (checkResponse.ok) {
+          const checkResult = await checkResponse.json()
+          isAllowed = Boolean(checkResult.isAllowed)
+          suspiciousScore = checkResult.suspiciousScore
+          duplicateDetected = checkResult.duplicateIpCount > 0 || checkResult.duplicateFingerprintCount > 0
 
-          // Check registration with anti-abuse system
-          const checkResponse = await fetch('/api/registration/check', {
+        } else {
+          throw new GoogleFailure('check',checkResponse.status===429?'throttled':'unavailable')
+        }
+        if (!isAllowed) {
+          // A missing Firestore document alone does not establish that
+          // this is a new Firebase account.
+          const { getAdditionalUserInfo } = await import('firebase/auth')
+          if (getAdditionalUserInfo(result)?.isNewUser) await signedIn.delete()
+          throw new GoogleFailure('check','denied')
+        }
+        phase = 'profile'
+        if (auth.currentUser?.uid !== signedIn.uid) throw new GoogleFailure('profile','cancelled')
+        await UserService.createUser(
+          result.user.uid,
+          result.user.email!,
+          result.user.displayName || undefined,
+          {
+            creditsBalance: 0,
+            registrationTracking: {
+              browserFingerprint,
+              userAgent: navigator.userAgent,
+              suspiciousScore,
+              duplicateDetected,
+              registrationMethod: 'google'
+            }
+          }
+        )
+        await UserService.updateUser(result.user.uid, { emailVerified: signedIn.emailVerified })
+
+        phase = 'record'
+        // A temporary analytics write error must not invalidate sign-in.
+        // The authenticated credit read already repairs missing records.
+        try {
+          let acquisition: string | undefined
+          try { acquisition=localStorage.getItem('subtitlebot_attribution') || undefined } catch {}
+          const recordResponse = await authFetch('/api/registration/record', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ browserFingerprint, email: result.user.email })
+            body: JSON.stringify({
+              userId: result.user.uid,
+              email: result.user.email,
+              browserFingerprint,
+              registrationMethod: 'google',
+              acquisition
+            })
           })
 
-          let isAllowed = false
-          let suspiciousScore = 0
-          let duplicateDetected = false
-
-          if (checkResponse.ok) {
-            const checkResult = await checkResponse.json()
-            isAllowed = Boolean(checkResult.isAllowed)
-            suspiciousScore = checkResult.suspiciousScore
-            duplicateDetected = checkResult.duplicateIpCount > 0 || checkResult.duplicateFingerprintCount > 0
-
-            console.log('🔍 Google registration check:', {
-              suspiciousScore,
-              isAllowed,
-              reasons: checkResult.reasons
-            })
-          } else {
-            throw new Error('Registration protection is temporarily unavailable. Please try again.')
-          }
-
-          if (!isAllowed) {
-            await result.user.delete()
-            throw new Error('Registration could not be completed. Please use a permanent email address or contact support.')
-          }
-
-          // Create a new user with one free Standard translation instead of welcome credits.
-          console.log('👤 Creating new Google user with a free first translation')
-          await UserService.createUser(
-            result.user.uid,
-            result.user.email!,
-            result.user.displayName || undefined,
-            {
-              creditsBalance: 0,
-              registrationTracking: {
-                browserFingerprint,
-                userAgent: navigator.userAgent,
-                suspiciousScore,
-                duplicateDetected,
-                registrationMethod: 'google'
-              }
-            }
-          )
-          await UserService.updateUser(result.user.uid, { emailVerified: true } as any)
-
-          // Record registration in tracking system
-          try {
-            const recordResponse = await authFetch('/api/registration/record', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                userId: result.user.uid,
-                email: result.user.email,
-                browserFingerprint,
-                registrationMethod: 'google',
-                acquisition: localStorage.getItem('subtitlebot_attribution') || undefined
-              })
-            })
-
-            if (recordResponse.ok) {
-              const recordResult = await recordResponse.json()
-              console.log('✅ Registration recorded:', recordResult)
-            } else {
-              const errorData = await recordResponse.json()
-              console.error('❌ Failed to record registration:', errorData)
-            }
-          } catch (recordError) {
-            console.error('❌ Error recording registration:', recordError)
-            // Don't throw - registration should succeed even if tracking fails
-          }
-
-          // Track new user registration
-          analytics.userRegistered('google')
-        } else {
-          // Update existing user
-          console.log('🔄 Updating existing Google user')
-          await UserService.updateUser(result.user.uid, {
-            displayName: result.user.displayName || existingUser.displayName,
-            photoURL: result.user.photoURL || existingUser.photoURL,
-            emailVerified: result.user.emailVerified,
-            updatedAt: new Date() as any
-          })
-          // Track user login
-          analytics.userLoggedIn('google')
-        }
+          if (!recordResponse.ok) track('google_record_error',{phase:'record', reason:'unavailable'})
+        } catch { track('google_record_error',{phase:'record',reason:'network'}) }
+        analytics.userRegistered('google')
+      } else {
+        // A missing Google photo/name must not send undefined to Firestore.
+        await UserService.updateUser(signedIn.uid,googleProfileUpdate(signedIn))
+        analytics.userLoggedIn('google')
       }
-
-      // Set loading to false to let onAuthStateChanged + React re-render handle the flow
-      setLoading(false)
-      sessionStorage.removeItem('subtitlebot_registration_in_progress')
+      if (auth.currentUser?.uid !== signedIn.uid) throw new GoogleFailure('profile','cancelled')
+      setUser(signedIn)
     } catch (error) {
-      sessionStorage.removeItem('subtitlebot_registration_in_progress')
+      if (signedIn && auth.currentUser?.uid === signedIn.uid) {
+        try { await auth.signOut() } catch { /* Keep incomplete profiles out of the UI. */ }
+      }
+      setUser(null)
+      throw googleFailure(error,phase)
+    } finally {
+      googleBusy.current=false
       setLoading(false)
-      throw error
     }
   }
 

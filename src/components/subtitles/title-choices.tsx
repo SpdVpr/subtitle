@@ -37,6 +37,7 @@ export function TitleChoices({ choices, pick, suggestion, correct, selected }: {
         <span className="min-w-0">
           <small className="text-muted-foreground">{c.year} · {c.type==='movie'?tr('Movie'):tr('TV series')}</small>
           <bdi className="mt-0.5 line-clamp-3 text-sm font-semibold leading-snug [overflow-wrap:anywhere]">{c.title}</bdi>
+          {c.original && <bdi className="mt-1 block truncate text-xs text-muted-foreground">{c.original}</bdi>}
         </span>
       </button>)}
     </div>

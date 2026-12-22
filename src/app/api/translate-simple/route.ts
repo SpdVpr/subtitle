@@ -1,3 +1,4 @@
+import { translateFile } from '@/lib/subtitle-sample-server'
 import { openSeries } from '@/lib/series-store'
 import { measureTranslation } from '@/lib/ai-usage-server'
 import { targetVariantFor, translatedName } from '@/lib/translation-variants'
@@ -33,6 +34,8 @@ export async function POST(request: NextRequest) {
     userId = authUser.uid
 
     const formData = await request.formData()
+    const limit=formData.get('maxCredits')
+    if(limit!==null && (typeof limit!=='string'||!/^\d{1,5}(\.5)?$/.test(limit)))return NextResponse.json({error:'Invalid translation limit.'},{status:400})
     const title = formData.get('publicTitle')
     const publicTitle = typeof title === 'string' ? title.trim().slice(0, 120) : ''
     const file = formData.get('file') as File | null
@@ -55,7 +58,8 @@ export async function POST(request: NextRequest) {
     try {
       reservation = await reserveTranslationPayment({
         attempt: formData.get('attempt'),
-        maxCredits: formData.get('maxCredits') === '0' ? 0 : undefined,
+        paidFull: formData.get('full')==='1',
+        maxCredits: limit===null?undefined:Number(limit),
         userId,
         subtitleCount: entries.length,
         model,
@@ -75,16 +79,16 @@ export async function POST(request: NextRequest) {
     const translator = new PremiumTranslationService(model, operation.meter)
     const series = await openSeries(userId, publicTitle || file.name, targetVariant || targetLanguage,
       formData.get('seriesId'), formData.get('seriesContext') !== 'off', entries)
-    const translatedEntries = await translator.translateSubtitles(
-      entries,
-      targetVariant || targetLanguage,
-      sourceLanguage || 'en',
-      publicTitle || file.name,
-      undefined, series
-    )
+    const {sample,translated:translatedEntries}=await translateFile({
+      uid:userId,source:sourceLanguage||'en',target:targetVariant||targetLanguage,title:publicTitle||file.name,
+      series,seriesId:formData.get('seriesId'),entries,operation,imported:formData.get('imported')==='1',
+      video:false, translator:translator
+    })
+    if(reservation.jobId)operation.job=reservation.jobId
     operation.completed = true
-    const translatedContent = SubtitleProcessor.generateSRT(translatedEntries, targetVariant || targetLanguage)
-    const translatedFileName = translatedName(file.name, targetLanguage, targetVariant)
+    const translatedContent = SubtitleProcessor.generateSRT(translatedEntries, sample ? undefined : targetVariant || targetLanguage)
+    const outputName = translatedName(file.name, targetLanguage, targetVariant)
+    const translatedFileName = sample ? outputName.replace(/\.srt$/i,'.preview.srt') : outputName
 
     const { TranslationJobService, UserService } = await import('@/lib/database-admin')
     const jobId = await TranslationJobService.createJob({
@@ -92,6 +96,7 @@ export async function POST(request: NextRequest) {
       type: 'single',
       status: 'completed',
       ...(publicTitle ? { publicTitle } : {}),
+      ...(sample ? { sample } : {}),
       translationModel: model,
       paymentKind: reservation.kind,
       creditsCharged: reservation.creditsCharged,
@@ -110,19 +115,19 @@ export async function POST(request: NextRequest) {
     }, reservation.jobId)
     await UserService.updateUsage(userId, { translationsUsed: 1, lastActive: new Date() })
     if (reservation.kind === 'free' && reservation.claimId) {
-      await completeFreeTranslation(userId, reservation.claimId)
+      await completeFreeTranslation(userId, reservation.claimId, !!sample)
     }
 
-    const seriesContext = await series?.save(translator.contribution)
+    const seriesContext = sample ? undefined : await series?.save(translator.contribution)
     return NextResponse.json({
-      type: 'result', seriesContext,
+      type: 'result', sample, seriesContext,
       status: 'completed',
       translatedContent,
       translatedFileName,
       targetLanguage, targetVariant,
       contextFallback: translator.contextFallback,
-      review: reviewTranslation(entries, translatedEntries),
-      subtitleCount: entries.length,
+      review: reviewTranslation(entries.slice(0,translatedEntries.length), translatedEntries),
+      subtitleCount: translatedEntries.length,
       creditsUsed: reservation.creditsCharged,
       paymentKind: reservation.kind,
       jobId,

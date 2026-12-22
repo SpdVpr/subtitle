@@ -35,7 +35,7 @@ export function cohortRows(free: Map<string, number>, observed: FirstResult[]) {
   })
 }
 
-export function retentionReport(rows: FirstResult[], sales: Purchase[], ratings: Rating[], until: number, jobs: Completion[] = []) {
+export function retentionReport(rows: FirstResult[], sales: Purchase[], ratings: Rating[], until: number, jobs: Completion[] = [], checkouts?: Purchase[]) {
   const following = new Map<string, number[]>()
   for (const job of jobs) {
     if (job.at >= until || job.status !== 'completed' || job.kind !== 'credits') continue
@@ -78,6 +78,21 @@ export function retentionReport(rows: FirstResult[], sales: Purchase[], ratings:
     }
     return { days, total, groups }
   })
+  // Compare identical accounts in both windows, with 48 hours fully observed.
+  const end = until - 2*dayMs, start = end - 7*dayMs
+  const week = eligible.filter(r=>r.first>=start && r.first<end)
+  const attempts = new Map<string,number[]>()
+  for (const checkout of checkouts || []) {
+    if (checkout.at < start || checkout.at >= until) continue
+    const arr=attempts.get(checkout.uid) || []
+    arr.push(checkout.at)
+    attempts.set(checkout.uid,arr)
+  }
+  const followup = {start,end,accounts:week.length,windows:[24,48].map(hours=>{
+    const counted = (index:Map<string,number[]>)=>week.filter(row=>index.get(row.uid)?.some(at=>
+      at>row.first && at<=row.first+hours*3600000)).length
+    return {hours,checkout:checkouts ? counted(attempts) : null,paid:counted(purchases),completed:counted(following)}
+  })}
   const surveys = eligible.filter(r => r.offered && r.offered < until)
   const distribution = (list: FirstResult[]) => reasons.map(key => list.filter(r => r.answer === key && (r.answeredAt ?? 0) < until).length)
   const recent = ratings.filter(r => r.at < until && r.at >= until - 60 * dayMs)
@@ -90,6 +105,6 @@ export function retentionReport(rows: FirstResult[], sales: Purchase[], ratings:
       breakdown[key + '/' + name] = feedback(surveys.filter(v => v[key] === name), recent.filter(v => v[key] === name))
     }
   }
-  return { periods, feedback: feedback(surveys, recent), breakdown, enrolled: eligible.length }
+  return { periods, followup, feedback: feedback(surveys, recent), breakdown, enrolled: eligible.length }
 }
 export type RetentionReport = ReturnType<typeof retentionReport>

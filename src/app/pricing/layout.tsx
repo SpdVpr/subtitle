@@ -5,7 +5,7 @@ export const metadata = pageMetadata({
   path: '/pricing',
   title: 'Audio Transcription and Subtitle Translation Pricing',
   description:
-    'Your first file is free. Translate existing subtitles or generate them from video, including translation. Further transcriptions cost 1.5 credits per started minute.',
+    'Choose a free 5-minute translation sample or subtitles for one video with translation. Further transcriptions cost 1.5 credits per started minute.',
   keywords: ['subtitle translation pricing', 'subtitle translator cost', 'pay per use subtitle translation', 'SubtitleBot credits'],
 })
 

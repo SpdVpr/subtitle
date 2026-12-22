@@ -5,9 +5,10 @@ import { useState } from 'react'
 import { useSite } from '@/i18n/client'
 import type { SubtitleEntry } from '@/types/subtitle'
 
-export function FilePreview({ cues, done, anime }: { cues: SubtitleEntry[]; done: boolean; anime?: boolean }) {
+export function FilePreview({ cues, done, anime, cursor }: { cursor?: [number,(i:number)=>void]; cues: SubtitleEntry[]; done: boolean; anime?: boolean }) {
   const { tr } = useSite()
-  const [position, setIndex] = useState(0)
+  const local = useState(0)
+  const [position,setIndex] = cursor ?? local
   const index = Math.min(position, Math.max(cues.length - 1, 0))
   const cue = cues[index]
   return <aside className="sb-preview">

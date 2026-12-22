@@ -6,7 +6,7 @@ const bump = (bag:Counts, name:string, by=1) => { bag[name]=(bag[name]??0)+by }
 const byTime = (a:EventRow,b:EventRow)=>a.ts-b.ts || (a.sequence??0)-(b.sequence??0)
 const timeout = 30*60_000
 const videoPage = /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?generate-subtitles\/?$/i
-const sources = ['search','results','catalog','catalog-results','season-results','anime','anime-results']
+const sources = ['translator','search','results','catalog','catalog-results','season-results','anime','anime-results']
 const blockers = ['signin','verify','balance','credits','quote','offline','translator_offline']
 
 export function audioDebits(rows: {description?:unknown; type?:unknown; credits?:unknown; userId?:unknown}[]) {
@@ -28,6 +28,7 @@ export function generationReport(events:EventRow[],now=Date.now(),billing?:Retur
     days:1, people:counts(), files:counts(), actions:counts(), last:counts(),
     placements:{} as Record<string,{seen:number;clicked:number}>,
     devices:{} as Record<string,{selected:number;started:number;finished:number;errors:number}>,
+    videoSteps:counts(),
     problems:counts(),errorFormats:counts(),codecs:counts(),formats:counts(),
     targets:counts(),languages:counts(),lengths:counts(),ratings:counts(),
     billing:billing??{credits:0,accounts:0,days:0},
@@ -75,10 +76,9 @@ export function generationReport(events:EventRow[],now=Date.now(),billing?:Retur
     rows.push(row)
     flows.set(key,rows)
   }
-  for(const [key,set] of visitors) out.people[key]=set.size
   for(const from of sources) {
-    const seen=out.people['seen_'+from]??0
-    if(seen) out.placements[from]={seen,clicked:out.people['clicked_'+from]??0}
+    const seen=visitors.get('seen_'+from)?.size??0
+    if(seen) out.placements[from]={seen,clicked:visitors.get('clicked_'+from)?.size??0}
   }
   for(const rows of flows.values()){
     rows.sort((a,b)=>Number(a.props.order)-Number(b.props.order)||byTime(a,b))
@@ -95,6 +95,9 @@ export function generationReport(events:EventRow[],now=Date.now(),billing?:Retur
     let needsTranslation=false
     let failed=false
     let stars=0
+    let firstSeconds:number|undefined
+    let completionSeconds:number|undefined
+    let firstStart:number|undefined
     for(const row of rows.slice(selection+1)){
       const p=row.props
       const action=row.type.slice('generation_'.length)
@@ -109,9 +112,15 @@ export function generationReport(events:EventRow[],now=Date.now(),billing?:Retur
         last='ready'
       } else if(action==='step'){
         const step=String(p.step)
+        if(step==='safe_reader')flags.add('safeReader')
+        if(step==='first_part'&&firstSeconds===undefined&&firstStart!==undefined&&Number.isFinite(p.sec)){
+          firstSeconds=Math.max(0,Number(p.sec))
+        }
         if(step==='full_request' && flags.has('guestDone')) flags.add('guestRequested')
+        if(step==='account_ready' && flags.has('register')) flags.add('afterRegister')
+        if(step==='account_ready' && flags.has('guestDone')) flags.add('afterSample')
         if(blockers.includes(step)) gate=step
-        if(step==='register'||step==='login'||step==='verify_click'||step==='language'||step==='quality' ||
+        if(['reconnecting','restored','mp3_fallback'].includes(step)||step==='handoff'||step==='account_ready'||step==='register'||step==='login'||step==='verify_click'||step==='language'||step==='quality' ||
           blockers.includes(step)) flags.add(step)
         if(step==='quote'||step==='credits') {
           if(flags.has('signin')||flags.has('verify')) flags.add('signedBack')
@@ -132,6 +141,7 @@ export function generationReport(events:EventRow[],now=Date.now(),billing?:Retur
         if(p.translated) flags.add('translatedPreview')
         last=p.speech?'afterPreview':'silentPreview'
       } else if(action==='start' && flags.has('ready')){
+        firstStart??=row.ts
         if(flags.has('previewDone')) flags.add('previewToFull')
         if(flags.has('guestDone')) flags.add('guestToFull')
         if(flags.has('credits')) flags.add('afterCredits')
@@ -151,6 +161,7 @@ export function generationReport(events:EventRow[],now=Date.now(),billing?:Retur
         if(!needsTranslation) flags.add('finished')
         if(p.to && !needsTranslation) flags.add('matched')
         last=needsTranslation?'translationPending':'notDownloaded'
+        if(!needsTranslation&&completionSeconds===undefined&&firstStart!==undefined)completionSeconds=Math.max(0,(row.ts-firstStart)/1000,Number(p.sec)||0)
         if(!flags.has('retry') && Number(p.sec)>0){
           bump(out.actions,'seconds',Number(p.sec))
           bump(out.actions,'timed')
@@ -159,19 +170,24 @@ export function generationReport(events:EventRow[],now=Date.now(),billing?:Retur
         flags.add('translating')
         last='translating'
       } else if(action==='translated' && flags.has('translating')){
+        if(completionSeconds===undefined&&firstStart!==undefined)completionSeconds=Math.max(0,(row.ts-firstStart)/1000)
         flags.add('translated')
         flags.add('finished')
         last='notDownloaded'
       } else if(action==='download'){
         if(p.complete && flags.has('speech')){
           flags.add(p.translated?'translatedDownload':'originalDownload')
-          if(flags.has('finished') && (!needsTranslation || p.translated)) flags.add('downloaded')
+          if(flags.has('finished') && (!needsTranslation || p.translated)) {
+            flags.add('downloaded')
+            if(flags.has('afterSample')) flags.add('afterSampleDownload')
+          }
         } else flags.add(p.sample?'sampleDownload':'partialDownload')
       } else if(action==='error'){
         flags.add('error')
         failed=true
         last='error'
       } else if(action==='stop'){
+        if(p.mode!=='preview'&&['encoding','transcribing','translating'].includes(String(p.step)))flags.add('stop_'+String(p.step))
         flags.add('stopped')
         last='stopped'
       } else if(action==='rating' && !p.sample && Number.isInteger(p.stars) && Number(p.stars)>=1 && Number(p.stars)<=5){
@@ -184,15 +200,29 @@ export function generationReport(events:EventRow[],now=Date.now(),billing?:Retur
       bump(out.errorFormats,format)
       if(flags.has('finished')) flags.add('recovered')
     }
+    // Each selection contributes once. Separate time denominators are needed
+    // because some devices report a start without a first successful segment.
+    const add=(name:string,value=1)=>bump(out.videoSteps,kind+'_'+name,value)
+    if(firstSeconds!==undefined){add('firstN');add('firstTime',firstSeconds)}
+    if(completionSeconds!==undefined){add('finishN');add('finishTime',Math.round(completionSeconds))}
+    for(const name of ['downloaded','stop_encoding','stop_transcribing','stop_translating','safeReader'])if(flags.has(name))add(name)
+    if(failed&&['mp4','mov','mkv'].includes(format))add('error_'+format)
     if (flags.has('started')) device.started++
     if (flags.has('finished')) device.finished++
     for(const key of flags) bump(out.files,key)
+    // Require each sequence on one selection before deduplicating daily visitors.
+    // Separate files from one visitor cannot complete one another's steps.
+    const origin=flags.has('handoff')?'transfer_':'direct_'
+    for(const key of ['selected','previewDone','afterRegister','account_ready','started','downloaded','afterSampleDownload']) {
+      if(flags.has(key)) person(origin+key,first.visitor)
+    }
     if (!flags.has('downloaded')) {
       if(now-lastAt<timeout) {bump(out.files,'recent');continue}
       if(last==='afterPreview' && gate==='credits') last='credits'
       bump(out.last,last)
     }
   }
+  for(const [key,set] of visitors) out.people[key]=set.size
   return out
 }
 

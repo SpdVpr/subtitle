@@ -68,7 +68,10 @@ export function translatorTrace(send: Send, now: () => number, newId: () => stri
   return {
     sync(next: TraceState, visible: boolean, source: string) {
       if (!flow) begin(visible)
-      if (state?.hasFile && !next.hasFile) {
+      // Picking a valid next file directly replaces the completed one.
+      const replaced = state?.mode==='single' && next.hasFile && state.step==='download'
+        && !['done','download'].includes(next.step)
+      if (state?.hasFile && (!next.hasFile || replaced)) {
         report('file_removed')
         begin(visible)
       }

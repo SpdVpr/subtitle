@@ -71,6 +71,7 @@ export interface CreditTransaction {
 
 // Translation Job
 export interface TranslationJob {
+  sample?: import('@/lib/subtitle-sample').SubtitleSample
   publicTitle?: string
   translationModel?: 'standard' | 'premium'
   id: string

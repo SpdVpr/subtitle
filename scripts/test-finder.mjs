@@ -1,3 +1,4 @@
+import * as availability from '../src/lib/subtitle-availability.mjs'
 // Pure matching + isolated handlers. No live billing, downloads or database writes.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
@@ -8,7 +9,7 @@ import * as finder from '../src/lib/traffic/finder.ts'
 import * as tickets from '../src/lib/opensubtitles-import-server.ts'
 import * as purchase from '../src/lib/credit-purchase.ts'
 import * as packs from '../src/lib/stripe-payment-links.ts'
-const mods={'next/server':{NextResponse:Response}, 'node:crypto':crypto, './opensubtitles-source':source,
+const mods={'@/lib/subtitle-availability.mjs':availability, 'next/server':{NextResponse:Response}, 'node:crypto':crypto, './opensubtitles-source':source,
   '@/lib/opensubtitles-source':source,'@/lib/opensubtitles-import-server':tickets, './finder':finder,
   './subtitle-catalog':{catalogSeeds:[]}, '@/lib/credit-purchase':purchase, '@/lib/stripe-payment-links':packs}
 const load=path=>{

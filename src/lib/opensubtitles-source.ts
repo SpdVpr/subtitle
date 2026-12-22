@@ -1,5 +1,7 @@
+import {removedRelease, unavailableSourcePage} from './subtitle-availability.mjs'
 /** A provider page, never a temporary file URL. Old search responses can contain literal "null". */
 export function sourcePage(attributes: { download_url?: unknown; url?: unknown; slug?: unknown }): string | null {
+  if (removedRelease(attributes) || unavailableSourcePage(attributes)) return null
   for (const raw of [attributes.download_url, attributes.url]) {
     if (typeof raw !== 'string') continue
     try {
@@ -15,6 +17,26 @@ export function sourcePage(attributes: { download_url?: unknown; url?: unknown; 
 
 function validSlug(slug: string): boolean {
   return /^[\p{L}\p{N}][\p{L}\p{N}._-]*$/u.test(slug) && !/^(null|undefined)$/i.test(slug)
+}
+
+type ReleasePage = Parameters<typeof sourcePage>[0] & {
+  language: string
+  feature_details?: { feature_id?: number }
+  legacy_subtitle_id?: string | number
+}
+
+/** Only suggest another release of the very same film or episode and language. */
+export function anotherSource(current: ReleasePage, releases: {attributes: ReleasePage}[]) {
+  const feature = current.feature_details?.feature_id
+  if (!feature) return
+  const currentPage = sourcePage(current)
+  for (const { attributes } of releases) {
+    if (attributes === current || attributes.language !== current.language ||
+        (current.legacy_subtitle_id && String(current.legacy_subtitle_id) === String(attributes.legacy_subtitle_id)) ||
+        attributes.feature_details?.feature_id !== feature) continue
+    const url = sourcePage(attributes)
+    if (url && url !== currentPage) return { url, id: attributes.legacy_subtitle_id }
+  }
 }
 
 /** Reuse only the current tab's unfinished, matching OpenSubtitles selection. */
@@ -273,6 +295,25 @@ export function sourceTitle(item: SourceResult): string {
   return d.year ? d.title + ' (' + d.year + ')' : d.title
 }
 
+// Constrain a fallback to the confirmed work even when the file uses an
+// original-language title. Keep all explicit filters and episode numbers.
+export function sourceIdentity(search:string, title?:{imdbId:string; type:'movie'|'episode';year:number}) {
+  const params=sourceSearchParams(search)
+  if (title && /^[1-9]\d{0,10}$/.test(title.imdbId) && !params.has('imdb_id') && !params.has('parent_imdb_id') &&
+      (!params.has('type') || params.get('type')===title.type) &&
+      (!params.has('year') || Number(params.get('year'))===title.year)) {
+    params.set(title.type==='movie'?'imdb_id':'parent_imdb_id',title.imdbId)
+    params.set('type',title.type)
+    if (title.type==='movie' && title.year) params.set('year',String(title.year))
+  }
+  return params
+}
+
+export function sourceLanguages(excluded:string[], hints:string[] = []) {
+  const alternatives = [...new Set(hints)].filter(l=>l!=='en' && !excluded.includes(l) && /^[a-z]{2,3}(?:-[a-z]{2,4})?$/.test(l)).slice(0,4)
+  return [...(!excluded.includes('en') ? ['en'] : []),'all',...(alternatives.length?[alternatives.join(',')]:[])]
+}
+
 /** A fuzzy hit can be a different film. Never suggest an unrelated release or guess an episode. */
 export function matchingSources(items: SourceResult[], params: URLSearchParams, excluded: string[]) {
   const query = params.get('query') || ''
@@ -282,16 +323,16 @@ export function matchingSources(items: SourceResult[], params: URLSearchParams, 
     const d = a?.feature_details
     if (params.get('imdb_id') && String(d?.imdb_id) !== params.get('imdb_id')) return false
     if (params.get('parent_imdb_id') && String(d?.parent_imdb_id) !== params.get('parent_imdb_id')) return false
-    if (!d || excluded.includes(a.language) || a.foreign_parts_only) return false
+    if (!d || removedRelease(a) || excluded.includes(a.language) || a.foreign_parts_only) return false
     if (!a.files?.some(file => file.ticket) && !sourcePage(a)) return false
     if (d.feature_type === 'Episode') {
       return type !== 'movie' && Number.isInteger(d.season_number) && Number.isInteger(d.episode_number)
         && (!params.has('season_number') || d.season_number === Number(params.get('season_number')))
         && (!params.has('episode_number') || d.episode_number === Number(params.get('episode_number')))
-        && !!d.parent_title && exactTitle(d.parent_title, query)
+        && !!d.parent_title && (params.has('parent_imdb_id') || exactTitle(d.parent_title, query))
     }
     return d.feature_type === 'Movie' && type !== 'episode' && (!year || Number(year) === Number(d.year))
-      && !!d.title && exactTitle(d.title, query, d.year)
+      && !!d.title && (params.has('imdb_id') || exactTitle(d.title, query, d.year))
   }).sort(({ attributes: a }, { attributes: b }) =>
     Number(!!b.files?.some(f => f.ticket)) - Number(!!a.files?.some(f => f.ticket)) ||
     Number(b.from_trusted) - Number(a.from_trusted) || b.download_count - a.download_count)

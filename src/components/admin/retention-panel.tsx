@@ -22,6 +22,7 @@ export function RetentionPanel({ data }: { data: RetentionReport }) {
   const [dimension, setDimension] = useState('device')
   const [windowDays, setWindowDays] = useState(7)
   const [group, setGroup] = useState('')
+  const dates = (at:number)=>new Date(at).toLocaleDateString('cs-CZ',{timeZone:'Europe/Prague',month:'numeric',day:'numeric'})
   const period = data.periods.find(p => p.days === windowDays)!
   const feedback = data.breakdown[group] || data.feedback
   const responses = feedback.answers.reduce((n, count) => n + count, 0)
@@ -38,8 +39,23 @@ export function RetentionPanel({ data }: { data: RetentionReport }) {
     <th>Účty</th><th>S měřením</th><th>Návrat</th><th>Další soubor připraven</th><th>Další překlad za kredity</th><th>Nákup</th><th>Nákup po dalším souboru</th></tr></thead>
   const groups = Object.entries(period.groups).filter(([k]) => k.startsWith(dimension + '/')).sort((a, b) => b[1].accounts - a[1].accounts)
   return <section className="mt-6 space-y-4 border-t pt-5">
-    <h3 className="font-semibold">Po prvním překladu zdarma · posledních 60 celých dní</h3>
-    <p className="text-sm text-muted-foreground">Účty s potvrzeným bezplatným překladem · {fmt(data.enrolled)}. Návraty a přípravu dalšího souboru počítáme jen z účtů s měřením v prohlížeči. Pomlčka znamená, že pro výpočet chybí data. Do každého řádku vstupují jen účty, u kterých už uběhlo celé sledované období.
+    {data.followup && <div className="space-y-2">
+      <h3 className="font-semibold">Prvních 48 hodin po souboru zdarma</h3>
+      <p className="text-sm text-muted-foreground">Stejných {fmt(data.followup.accounts)} účtů v obou řádcích · {dates(data.followup.start)} až {dates(data.followup.end-1)} · posledních sedm dní s úplným sledováním. Každý účet počítáme v každém kroku jednou.</p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-right text-sm tabular-nums">
+          <thead><tr><th className="text-start">Od prvního souboru</th><th>Přechod k platbě</th><th>Ověřený nákup</th><th>Další překlad za kredity</th></tr></thead>
+          <tbody>{data.followup.windows.map(w=><tr key={w.hours} className="border-t">
+            <th className="py-2 text-start font-medium">{w.hours} hodin</th>
+            <td>{w.checkout===null?'–':ratio(w.checkout,data.followup.accounts)}</td>
+            <td>{ratio(w.paid,data.followup.accounts)}</td><td>{ratio(w.completed,data.followup.accounts)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">Přechod k platbě hlásí prohlížeč. Nákup potvrzuje platba a připsání kreditů. Další překlad může využít starší zůstatek.</p>
+    </div>}
+    <h3 className="font-semibold">Po prvním souboru zdarma · posledních 60 celých dní</h3>
+    <p className="text-sm text-muted-foreground">Účty s prvním souborem zdarma · {fmt(data.enrolled)}. Návraty a přípravu dalšího souboru počítáme jen z účtů s měřením v prohlížeči. Pomlčka znamená, že pro výpočet chybí data. Do každého řádku vstupují jen účty, u kterých už uběhlo celé sledované období.
       Návrat znamená novou aktivitu přihlášeného uživatele alespoň po 30 minutách nečinnosti. Další překlad za kredity a nákup počítáme ze všech účtů v řádku. Nákupy ověřujeme podle plateb, poslední sloupec počítáme z účtů s dalším souborem.</p>
     {!data.enrolled ? <p className="rounded-lg bg-muted p-3 text-sm">První výsledky budou k dispozici po nasazení a dokončení bezplatných překladů.</p> : <>
       <div className="overflow-x-auto">

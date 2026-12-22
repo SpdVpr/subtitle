@@ -1,3 +1,4 @@
+import {obsoleteImport, removedRelease, publicRelease, unavailableSourcePage} from './subtitle-availability.mjs'
 export type CatalogMediaType = 'movie' | 'tv'
 
 export interface CatalogSeed {
@@ -29,6 +30,7 @@ export interface CatalogSubtitle {
   aiTranslated: boolean
   machineTranslated: boolean
   downloadCount: number
+  publicId?: string
   sourceUrl: string
   uploadDate: string | null
 }
@@ -238,6 +240,7 @@ export interface CatalogLanguageAvailability {
   machineOnly: boolean
   best: CatalogSubtitle | null
   fetched: boolean
+  importOnly?: boolean
 }
 
 const API_URL = 'https://api.opensubtitles.com/api/v1/subtitles'
@@ -252,6 +255,8 @@ interface OpenSubtitlesSourceAttributes {
 }
 
 export function getOpenSubtitlesSourceUrl(attributes?: OpenSubtitlesSourceAttributes): string {
+  if(removedRelease(attributes))return OPENSUBTITLES_URL + '/'
+  if (unavailableSourcePage(attributes)) return ''
   if (typeof attributes?.url === 'string' && /^https:\/\/(?:www\.)?opensubtitles\.com\/[a-z-]+\/subtitles\/(?!null(?:\/|$)|undefined(?:\/|$))[^/?#]+/i.test(attributes.url)) {
     return attributes.url
   }
@@ -297,13 +302,16 @@ export function parseSubtitles(data: any, media: CatalogSeed, languages?: string
     if (media.type === 'tv' && (d.feature_type !== 'Episode' || Number(d.parent_imdb_id) !== media.imdbId)) return false
     if (media.season && Number(d.season_number) !== media.season) return false
     if (media.episode && (Number(d.episode_number) !== media.episode || Number(d.imdb_id) !== media.episodeImdbId)) return false
-    if (getOpenSubtitlesSourceUrl(a) === OPENSUBTITLES_URL + '/') return false
+    const page = getOpenSubtitlesSourceUrl(a)
+    if (page === OPENSUBTITLES_URL + '/') return false
+    if (!page && !a.files?.some((file: {file_id: number}) =>
+      Number.isSafeInteger(file.file_id) && file.file_id > 0 && !obsoleteImport(file.file_id))) return false
     seen.add(String(item.id))
     return true
   }).map((item: any) => ({
     id: String(item.id),
     fileIds: (Array.isArray(item.attributes?.files) ? item.attributes.files : [])
-      .map((file: { file_id: number }) => file.file_id).filter((id: number) => Number.isSafeInteger(id) && id > 0),
+      .map((file: { file_id: number }) => file.file_id).filter((id: number) => Number.isSafeInteger(id) && id > 0 && !obsoleteImport(id)),
     season: item.attributes?.feature_details?.season_number,
     episode: item.attributes?.feature_details?.episode_number,
     language: String(item.attributes?.language || 'unknown').toLowerCase(),
@@ -315,6 +323,7 @@ export function parseSubtitles(data: any, media: CatalogSeed, languages?: string
     machineTranslated: Boolean(item.attributes?.machine_translated),
     downloadCount: Number(item.attributes?.download_count || 0),
     sourceUrl: getOpenSubtitlesSourceUrl(item.attributes),
+    publicId: publicRelease(getOpenSubtitlesSourceUrl(item.attributes),item.attributes.legacy_subtitle_id),
     uploadDate: item.attributes?.upload_date ? String(item.attributes.upload_date) : null,
   }))
 }
@@ -439,12 +448,17 @@ export async function fetchCatalogLanguageAvailability(media: CatalogSeed, osCod
     const codes = osCodes.join(',')
     const result = await fetchOpenSubtitles(buildSearchUrl(media, codes), key, `subtitle-catalog-${media.type}-${media.slug}-${codes.replace(/,/g, '-')}`, media)
     if (!result) return none
-    const human = result.subtitles.filter((subtitle) => !subtitle.aiTranslated && !subtitle.machineTranslated)
+    // The language finder promises a working public link. Import-only files
+    // remain in the translation selector and the catalog's file list.
+    const linked = result.subtitles.filter(subtitle => subtitle.sourceUrl)
+    const total = linked.length === result.subtitles.length ? result.total : linked.length
+    const human = linked.filter((subtitle) => !subtitle.aiTranslated && !subtitle.machineTranslated)
     return {
-      total: result.total,
+      total,
       humanCount: human.length,
-      machineOnly: result.total > 0 && human.length === 0,
-      best: pickBestSubtitle(human.length ? human : result.subtitles),
+      importOnly: !linked.length && result.subtitles.length > 0,
+      machineOnly: total > 0 && human.length === 0,
+      best: pickBestSubtitle(human.length ? human : linked),
       fetched: true,
     }
   } catch {

@@ -12,6 +12,8 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
         <div className="space-y-6 text-white">
           <section>
             <h2 className="text-2xl font-semibold mb-4">{tr('Registration and ratings')}</h2>
+            <p>{tr('Video recovery uses local file fingerprints and progress for up to 24 hours. Ratings can include the step, technical error, anonymous reference and time of the last change. Download reports may include a public release number and its OpenSubtitles page. Checkout analytics record an anonymous attempt, device type, source, pack and steps without card details. No local filename or video is stored for these features.')}</p>
+            <p>{tr('Your browser keeps the original subtitle file for the return from checkout. For 48 hours your account can reuse the translated opening and its context. Expired copies are removed during scheduled cleanup. We use content fingerprints to measure repeated translations. Other accounts cannot use your sample.')}</p>
             <p>{tr('To prevent repeated free trials we compare the registration email, IP address and browser fingerprint. Quick ratings store the service, language, device type and optional reason. We link a rating comment to your account only if you request a reply.')}</p>
           </section>
           <section>
@@ -57,6 +59,9 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
           <section>
             <h2 className="text-2xl font-semibold mb-4">{tr("File Processing")}</h2>
             <p className="text-gray-300 dark:text-muted-foreground leading-relaxed">
+              {tr("During email verification, this browser can keep one encrypted subtitle draft for recovery for 30 minutes. Use the same account and browser. Recovery does not start a translation.")}
+            </p>
+            <p className="mt-3 text-gray-300 dark:text-muted-foreground leading-relaxed">
               {tr("Subtitle files you upload are processed for translation purposes only and are not stored permanently on our servers. Files are automatically deleted after processing.")}
             </p>
           </section>

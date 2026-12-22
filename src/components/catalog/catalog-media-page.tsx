@@ -23,8 +23,8 @@ function languageLabel(osCode: string, locale: Locale) {
 }
 
 // Do not send raw release strings or filenames to client components.
-function importItem({ fileIds, language, sourceUrl, season, episode }: CatalogSubtitle) {
-  return { fileIds, language, sourceUrl, season, episode }
+function importItem({ fileIds, language, sourceUrl, publicId, season, episode }: CatalogSubtitle) {
+  return { fileIds, language, sourceUrl, publicId, season, episode }
 }
 
 export function CatalogMediaPage({ lang, result, locale = 'en' }: { lang?: string; result: CatalogResult; locale?: 'en' | 'cs' }) {
@@ -40,7 +40,8 @@ export function CatalogMediaPage({ lang, result, locale = 'en' }: { lang?: strin
     ...(media.type === 'movie' ? { type: 'movie', year: String(media.year) } : { type: 'episode' }),
   }))
   const url = baseUrl + localPath(catalogPath(media))
-  const sorted = [...subtitles].sort((a, b) => Number(b.trusted) - Number(a.trusted) || b.downloadCount - a.downloadCount).slice(0, 30)
+  const sorted = [...subtitles].sort((a, b) => Number(!!b.sourceUrl) - Number(!!a.sourceUrl) ||
+    Number(b.trusted) - Number(a.trusted) || b.downloadCount - a.downloadCount).slice(0, 30)
   const bestEnglish = media.type === 'movie' || media.episode ? pickBestSubtitle(subtitles.filter((subtitle) => subtitle.language === 'en' && subtitle.fileIds.length)) : null
 
   const catalogType = media.type === 'movie' ? 'Movie' : media.episode ? 'TVEpisode' : media.season ? 'TVSeason' : 'TVSeries'
@@ -110,7 +111,7 @@ export function CatalogMediaPage({ lang, result, locale = 'en' }: { lang?: strin
           <section className="mt-12" aria-labelledby="release-list">
             <div className="mb-5">
               <h2 id="release-list" className="text-2xl font-bold">{isCs ? 'Soubory titulků na OpenSubtitles' : tr("Subtitle files on OpenSubtitles")}</h2>
-              <p className="text-sm text-muted-foreground mt-2">{isCs ? 'Seřazeno podle důvěryhodnosti a oblíbenosti. Každý soubor můžete otevřít u zdroje, nebo ho rovnou přeložit do jiného jazyka.' : tr("Sorted by trust and popularity. Open any file at the source, or translate it straight into another language.")}</p>
+              {sorted.every(item => item.sourceUrl) && <p className="text-sm text-muted-foreground mt-2">{isCs ? 'Seřazeno podle důvěryhodnosti a oblíbenosti. Každý soubor můžete otevřít u zdroje, nebo ho rovnou přeložit do jiného jazyka.' : tr("Sorted by trust and popularity. Open any file at the source, or translate it straight into another language.")}</p>}
             </div>
             <div className="sb-release-list">
               <table className="w-full text-sm">
@@ -143,7 +144,7 @@ export function CatalogMediaPage({ lang, result, locale = 'en' }: { lang?: strin
           <div className="rounded-xl border p-6"><h2 className="text-xl font-bold mb-4">{isCs ? 'Jak vybrat správný soubor' : tr("How to choose the right file")}</h2><ul className="space-y-3 text-sm text-muted-foreground">{tips.map((text) => <li key={text} className="flex gap-2"><CheckCircle2 className="h-4 w-4 text-green-600 shrink-0 mt-0.5" />{text}</li>)}</ul></div>
           <div className="rounded-xl bg-card border p-6">
             <h2 className="text-xl font-bold mb-2">{isCs ? `Chybí vám ${media.title} ve vašem jazyce?` : tr("Need %1 in another language?", media.title)}</h2>
-            <p className="text-sm text-foreground/75 mb-5">{isCs ? 'Vezměte anglický soubor a přeložte ho se zachováním časování. První kompletní soubor je zdarma, bez karty.' : tr("Start from the English file and translate it with the timing intact. Your first complete file is free, no card needed.")}</p>
+            <p className="text-sm text-foreground/75 mb-5">{isCs ? 'Vezměte anglický soubor a přeložte ho se zachováním časování. Prvních 5 minut překladu je zdarma, bez karty.' : tr("Translate into 94 languages with the timing intact. Try 5 minutes free.")}</p>
             {bestEnglish ? <CatalogImport item={importItem(bestEnglish)} media={media} locale={locale} />
               : <Button asChild><Link href={searchUrl}>{tr("Find Subtitles")} <ArrowRight className="h-4 w-4" /></Link></Button>}
           </div>

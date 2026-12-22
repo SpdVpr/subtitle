@@ -34,7 +34,7 @@ export function StartPage({ lang }: { lang?: string }) {
             <Link prefetch={false} href={localPath('/translate')} className="sb-primary"><FileUp size={19}/>{tr('Translate subtitles')}</Link>
             <Link prefetch={false} href={localPath('/generate-subtitles')} className="sb-primary"><AudioLines size={19}/>{tr('Generate subtitles')}</Link>
           </div>
-          <Link prefetch={false} className="sb-price-note" href={localPath('/pricing')}>{tr('First file free · Subtitles or video')} <ArrowRight size={15}/></Link>
+          <Link prefetch={false} className="sb-price-note" href={localPath('/pricing')}>{tr('5 minutes free · Full files use credits')} <ArrowRight size={15}/></Link>
         </section>
       </HomeEntry>
       <HomeFacts lang={uiLocale} />

@@ -33,7 +33,7 @@ export async function POST(request: NextRequest) {
       translatedFileName: job.translatedFileName, originalFileName: job.originalFileName,
       targetLanguage: job.targetLanguage, targetVariant: job.targetVariant || '',
       sourceLanguage: job.sourceLanguage || 'auto', translationModel: job.translationModel,
-      paymentKind: job.paymentKind, creditsCharged: job.creditsCharged,
+      sample: job.sample, paymentKind: job.paymentKind, creditsCharged: job.creditsCharged,
       subtitleCount: job.subtitleCount, processingTimeMs: job.processingTimeMs,
     }, 200)
   } catch {

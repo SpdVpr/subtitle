@@ -30,7 +30,7 @@ export type UserAnalyticsJob = Pick<
 // through /api/translation-history/download.
 export type HistoryJob = Pick<
   TranslationJob,
-  'id' | 'status' | 'originalFileName' | 'translatedFileName' | 'sourceLanguage'
+  'id' | 'status' | 'sample' | 'originalFileName' | 'translatedFileName' | 'sourceLanguage'
   | 'targetLanguage' | 'targetVariant' | 'aiService' | 'createdAt' | 'completedAt' | 'subtitleCount'
 > & { updatedAt?: TranslationJob['createdAt'] }
 
@@ -377,7 +377,7 @@ export class TranslationJobService {
         .where('userId', '==', userId)
         .orderBy('createdAt', 'desc')
         .limit(limitCount)
-        .select('status', 'originalFileName', 'translatedFileName', 'publicTitle', 'translationModel', 'sourceLanguage', 'targetLanguage', 'targetVariant', 'aiService', 'createdAt', 'completedAt', 'updatedAt', 'subtitleCount')
+        .select('status', 'sample', 'originalFileName', 'translatedFileName', 'publicTitle', 'translationModel', 'sourceLanguage', 'targetLanguage', 'targetVariant', 'aiService', 'createdAt', 'completedAt', 'updatedAt', 'subtitleCount')
         .get()
 
       return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as HistoryJob))

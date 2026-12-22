@@ -61,7 +61,7 @@ await assert.rejects(fetchSourceFile(51, 'test', mock('<html>Missing</html>')), 
 await assert.rejects(fetchSourceFile(51, 'test', mock(srt, 'https://example.com/download/1')), /Invalid download URL/)
 await assert.rejects(fetchSourceFile(51, 'test', mock('x'.repeat(2097153))), /File too large/)
 for (const status of [406, 429]) {
-  assert.deepEqual(await fetchSourceFile(51, 'test', async () => new Response(null, { status })), { error: 'quota' })
+  assert.deepEqual(await fetchSourceFile(51, 'test', async () => new Response(null, { status })), { error: status===406?'refused':'quota' })
 }
 const raw = JSON.stringify({ sourceFileId: 51, importedAt: at, name: 'a.srt', content: srt })
 assert.equal(resumeSource(raw, 51, at + 100).content, srt)

@@ -10,7 +10,7 @@ export async function isSubtitleZip(file: File) {
 
 export async function subtitleInput(file: File, fallbackEncoding?: string) {
   if (/^(video|audio)\//.test(file.type) && !/\.(srt|vtt|ass|ssa|sub|sbv|txt)$/i.test(file.name) ||
-      /\.(mp4|m4v|mov|avi|mkv|wmv|webm|mp3|flac)$/i.test(file.name)) throw Error('media')
+      /\.(mp4|m4v|mov|avi|mkv|wmv|webm|mp3|flac|m4a|aac|ogg|opus|wav)$/i.test(file.name)) throw Error('media')
   if (/\.(rar|7z|tar|gz)$/i.test(file.name)) throw Error('archive')
   if (/\.(sup|idx)$/i.test(file.name)) throw Error('image')
   if (file.size > limit) throw Error('size')

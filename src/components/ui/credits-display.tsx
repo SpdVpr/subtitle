@@ -100,7 +100,7 @@ export function CreditsDisplay({ showBuyButton = true, className = '', onRefresh
 
       {freeTranslationAvailable && (
         <div className="rounded-full bg-green-100 px-2 py-1 text-sm font-medium text-green-800 dark:bg-green-900/30 dark:text-green-300">
-          {tr('First file free · Subtitles or video')}
+          {tr('5 minutes free · Full files use credits')}
         </div>
       )}
 
@@ -184,7 +184,7 @@ export function CreditsCard() {
 
             {freeTranslationAvailable && (
               <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-900 dark:border-green-800/40 dark:bg-green-950/30 dark:text-green-200">
-                {tr('One free file per new account. Translate your subtitles or generate them from a video, including translation.')}
+                {tr('Choose one free trial per account. Download a 5-minute subtitle translation or generate subtitles for one video with translation. Full subtitle files use credits.')}
               </div>
             )}
 

@@ -4,8 +4,8 @@ import { isOptedOut } from './client'
 import { safePhrase } from './finder'
 import { requestId } from '../recover-translation'
 
-export type Origin = 'typed' | 'link' | 'suggestion' | 'choice' | 'anime' | 'shelf' | 'english'
-export type FinderStage = 'external' | 'imported' | 'signup' | 'start' | 'done' | 'download' | 'offer' | 'accepted' | 'switch'
+export type Origin = 'premiere' | 'typed' | 'link' | 'suggestion' | 'choice' | 'anime' | 'shelf' | 'english' | 'next_episode' | 'next_search'
+export type FinderStage = 'external' | 'imported' | 'signup' | 'start' | 'done' | 'download' | 'offer' | 'accepted' | 'switch' | 'own_file' | 'video'
 const key = 'subtitlebot.finder.v1'
 
 // No query in the account, registration redirect, GA or payment provider.

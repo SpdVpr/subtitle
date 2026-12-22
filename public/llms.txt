@@ -1,6 +1,6 @@
 # SubtitleBot
 
-> SubtitleBot (https://www.subtitlebot.com) is a browser-based toolkit for finding, translating, editing and synchronizing subtitles. Its AI subtitle translator covers 100+ language pairs and preserves timestamps. The first complete subtitle file is translated free; afterwards you pay per use with credits, with no subscription.
+> SubtitleBot (https://www.subtitlebot.com) is a browser-based toolkit for finding, translating, editing and synchronizing subtitles. Its AI subtitle translator covers 100+ language pairs and preserves timestamps. A 5-minute translation sample is free. Full translations use credits with no subscription.
 
 ## Key facts
 
@@ -10,7 +10,7 @@
 - Online subtitle editor with timing shift, find and replace and export: https://www.subtitlebot.com/subtitle-editor
 - Free subtitle tools (sync and FPS conversion, SRT validator, reading speed, SRT/VTT conversion, encoding detection): https://www.subtitlebot.com/tools
 - Video player with subtitles and subtitle overlay for streaming sites: https://www.subtitlebot.com/video-tools
-- Pricing: first complete subtitle file free, then pay-as-you-go credits that never expire: https://www.subtitlebot.com/pricing
+- Pricing: free 5-minute subtitle sample, then pay-as-you-go credits that never expire: https://www.subtitlebot.com/pricing
 - Languages of the site: English (default) and Czech (https://www.subtitlebot.com/cs)
 - Operated from Prague, Czech Republic. Support: support@subtitlebot.com
 

@@ -88,3 +88,15 @@
 @media(max-width:365px){
   .gen-auth-actions{grid-auto-flow:row}
 }
+
+#generator{scroll-margin-block-start:90px}
+.gen-inline-access{border-top:1px solid var(--sb-stroke);margin-top:20px;padding-top:18px;scroll-margin-block:90px 20px}
+.gen-inline-access .gen-embedded{box-shadow:none;border:0;background:transparent;margin:0}
+.gen-embedded>div{padding:0}
+.gen-inline-access .gen-embedded>div{padding-inline:0}
+.gen-primary-actions{scroll-margin-block:90px 20px}
+.gen-card pre{max-width:100%;overflow-wrap:anywhere}
+@media(max-width:640px){
+  .gen-primary-actions>:is(button,a){width:100%;line-height:1.4;padding-block:10px}
+  .gen-inline-access .gen-embedded input{font-size:16px}
+}

@@ -18,10 +18,12 @@ export function readFileTicket(ticket: unknown, key: string, now = Date.now()): 
   return +id
 }
 
-export type ImportLimit = 'daily' | 'rate' | 'local' | 'unknown'
+export type ImportLimit = 'daily' | 'reset' | 'rate' | 'local' | 'unknown'
 export type ImportProbe = {
   status?: number
   provider?: number
+  rejectedFile?: 'removed'|'refused'
+  fileId?: number
   granted?: boolean
   remaining?: number
   reset?: number
@@ -52,18 +54,38 @@ export async function fetchSourceFile(fileId: number, key: string, request = fet
     body: JSON.stringify({ file_id: fileId, sub_format: 'srt' }),
   })
   probe.provider = response.status
+  if(response.status===404||response.status===410){
+    probe.rejectedFile=response.status===410?'removed':'refused'
+    probe.fileId=fileId
+    await response.body?.cancel()
+    return {error:probe.rejectedFile} as const
+  }
   const limited = response.status === 406 || response.status === 429
   if (limited) {
     const body = await response.json().catch(() => null)
     recordBalance(probe, body)
     // Keep a bare 406 separate from a confirmed exhausted balance.
-    probe.limit = probe.remaining === 0 && (response.status === 406 || !!probe.reset)
-      ? 'daily' : response.status === 429 ? 'rate' : 'unknown'
+    const resetMs = (probe.reset ?? 0) - Date.now()
+    const resetsToday = resetMs > 0 && resetMs <= 86400000
+    // A provider refusal is not sufficient evidence for a shared download ban.
+    // Keep diagnostics categorical. Never persist provider messages or links.
+    if(response.status===406&&probe.remaining!==0){
+      const reason=typeof body?.message==='string'?body.message.slice(0,512):''
+      const removed=/removed|deleted|copyright|dmca|no longer available/i.test(reason)
+      if(removed || !resetsToday || probe.remaining!=null){
+        probe.rejectedFile=removed?'removed':'refused'
+        probe.fileId=fileId
+        return {error:probe.rejectedFile} as const
+      }
+    }
+    probe.limit = probe.remaining === 0 && (response.status === 406 || resetsToday)
+      ? 'daily' : response.status === 429 ? 'rate'
+      : resetsToday && probe.remaining == null ? 'reset' : 'unknown'
     const retry = Math.max(1, Math.min(300, Number(response.headers.get('retry-after')) || 5))
     const reset = Date.parse(body?.reset_time_utc)
     const now = Date.now()
     // A rate limit is usually brief. Only use a daily reset explicitly returned by the provider.
-    blockUntil?.(reset > now && reset <= now + 86400000 && (body?.remaining === 0 || response.status === 406)
+    blockUntil?.(reset > now && reset <= now + 86400000 && (probe.limit === 'daily' || probe.limit === 'reset')
       ? reset : now + retry * 1000)
     return { error: 'quota' } as const
   }
@@ -81,6 +103,12 @@ export async function fetchSourceFile(fileId: number, key: string, request = fet
       url.username || url.password || !url.pathname.startsWith('/download/')) throw new Error('Invalid download URL')
   // Never send our API key to the file host or follow an arbitrary redirect.
   const file = await request(url, common)
+  if(file.status===404||file.status===410||file.status===406){
+    probe.rejectedFile=file.status===410?'removed':'refused'
+    probe.fileId=fileId
+    await file.body?.cancel()
+    return {error:probe.rejectedFile} as const
+  }
   if (file.status === 429) probe.limit = 'rate'
   if (!file.ok || !file.body || Number(file.headers.get('content-length')) > MAX_BYTES) throw new Error('Invalid file')
   const reader = file.body.getReader()
@@ -112,22 +140,34 @@ export function createImportGate(request = fetch) {
   const pending = new Map<number, { job: ReturnType<typeof fetchSourceFile>; probe: ImportProbe }>()
   let blockedUntil = 0
   let reason: ImportLimit = 'unknown'
+  let providerReset: number | undefined
   return async (id: number, key: string, probe: ImportProbe = {}) => {
     const active = pending.get(id)
     if (active) {
       probe.shared = true
       try { return await active.job }
-      finally { if (active.probe.limit) probe.limit = active.probe.limit }
+      finally {
+        if(active.probe.rejectedFile){
+          probe.rejectedFile=active.probe.rejectedFile
+          probe.fileId=id
+        }
+        if (active.probe.limit) {
+          probe.limit = active.probe.limit
+          if (active.probe.reset) probe.reset = active.probe.reset
+        }
+      }
     }
     if (blockedUntil > Date.now()) {
       probe.cooldown = true
       probe.limit = reason
+      if (providerReset) probe.reset = providerReset
       return { error: 'quota' } as const
     }
     const job = fetchSourceFile(id, key, request, time => {
       if (time > blockedUntil) {
         blockedUntil = time
         reason = probe.limit ?? (probe.remaining === 0 ? 'daily' : 'unknown')
+        providerReset = (reason === 'daily' || reason === 'reset') && probe.reset === time ? time : undefined
       }
     }, probe)
     pending.set(id, { job, probe })

@@ -39,7 +39,9 @@ export async function translatePreview(preview:Preview,choice:Choice,title:strin
       ...(preview.guestSession?{'x-preview-session':preview.guestSession}:{})},
     body:JSON.stringify({previewKey:preview.previewKey,...choice,title:title.trim().slice(0,120)}),
   })
+  if(response.status>=500)throw Error('translation-transient')
   const data=await response.json().catch(()=>null)
+  if(!data&&response.ok)throw Error('network')
   signal.throwIfAborted()
   if (!response.ok || !data?.text || data.target!==choice.target || data.model!==choice.model ||
       data.variant!==choice.variant || data.charged!==0) {

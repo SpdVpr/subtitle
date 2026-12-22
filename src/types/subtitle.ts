@@ -21,6 +21,7 @@ export interface TranslationRequest {
 }
 
 export interface TranslationResult {
+  sample?: import('@/lib/subtitle-sample').SubtitleSample
   seriesContext?: import('@/lib/series-context').SeriesStatus
   contextFallback?: boolean
   review?: { count: number; indices: number[] }

@@ -1,5 +1,6 @@
 'use client'
 
+import {returning} from '@/lib/traffic/checkout-client'
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -33,6 +34,7 @@ function PurchaseReturn() {
 
   useEffect(() => {
     if (!uid || cancelled || !validSession(id)) return
+    returning(uid,'return')
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
     const delays = [1000, 1500, 2000, 3000, 5000, 7500, 10000]
@@ -53,6 +55,7 @@ function PurchaseReturn() {
         if (step < delays.length) timer = setTimeout(check, delays[step++])
         else {
           setStatus('pending')
+          returning(uid!,'pending')
           track('payment_pending')
         }
         return
@@ -61,7 +64,8 @@ function PurchaseReturn() {
       setStatus('confirmed')
       if (!reported.current) {
         reported.current = true
-        trackPurchase(id!, confirmed.amount, confirmed.currency)
+        returning(uid!,'confirmed')
+        try{trackPurchase(id!, confirmed.amount, confirmed.currency)}catch{}
         window.dispatchEvent(new CustomEvent('refreshCredits'))
         try {
           const channel = new BroadcastChannel(purchaseChannel)

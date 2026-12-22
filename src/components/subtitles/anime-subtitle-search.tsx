@@ -39,6 +39,7 @@ export function AnimeSubtitleSearch({ locale, visible: tabVisible,browse }: { lo
   const active = useRef<AbortController | null>(null)
   const loading = state === 'loading'
   const wasVisible = useRef(false)
+  const followup = useRef(false)
   useEffect(() => {
     if (tabVisible && !wasVisible.current) track('anime_open')
     wasVisible.current = tabVisible
@@ -48,6 +49,7 @@ export function AnimeSubtitleSearch({ locale, visible: tabVisible,browse }: { lo
     const supported = new Set(SUPPORTED_LANGUAGES.map(item => item.code))
     supported.delete('ja')
     const requested = new URLSearchParams(location.search).get('targetLanguage')
+    followup.current = new URLSearchParams(location.search).get('follow')==='more'
     if (requested && supported.has(requested)) { setLanguage(requested); return }
     let saved = ''
     try { saved = localStorage.getItem('subtitlebot.anime.language') || localStorage.getItem('subtitlebot.catalog.language') || '' } catch {}
@@ -89,9 +91,10 @@ export function AnimeSubtitleSearch({ locale, visible: tabVisible,browse }: { lo
       const entries = rankAnime(await response.json(), title)
       if (controller.signal.aborted) return
       if (pick) entries.sort((a,b) => Number(b.id === pick) - Number(a.id === pick))
-      setSearchInfo({title,finder:recordSearch({query:title,language:language || 'ja',origin:pick?'shelf':'typed',
+      setSearchInfo({title,finder:recordSearch({query:title,language:language || 'ja',origin:followup.current?'next_search':pick?'shelf':'typed',
         anime:true, medium:'anime',title:entries.length===1 ? entries[0].english_name || entries[0].name : undefined,
         displayed:entries.length,matched:entries.length})})
+      followup.current=false
       setResults(entries)
       setExpanded(entries.length === 1 || pick === entries[0]?.id ? entries[0]?.id : undefined)
       setState('done')

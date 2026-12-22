@@ -1,9 +1,10 @@
 'use client'
 
 import * as Dialog from '@radix-ui/react-dialog'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Coins, CheckCircle2, X, LockKeyhole, Loader2 } from 'lucide-react'
 import { useSite } from '@/i18n/client'
+import {CheckoutRecovery} from './checkout-recovery'
 import { useCreditCheckout } from '@/hooks/use-credit-checkout'
 import { Button } from '@/components/ui/button'
 import { CREDIT_PACKS } from '@/lib/stripe-payment-links'
@@ -15,14 +16,15 @@ type Props = {
   source: Exclude<CheckoutSource, 'store'>
   balance: number
   cost: number
+  sample?: boolean
   preserveTab?: boolean
   className?: string
   label?: string
 }
 
-export function CreditPicker({ source, balance, cost, preserveTab = false, className, label }: Props) {
+export function CreditPicker({ source, balance, cost, sample, preserveTab = false, className, label }: Props) {
   const { tr, uiLocale } = useSite()
-  const { checkout, loading } = useCreditCheckout()
+  const { checkout, loading, recovery } = useCreditCheckout()
   const [open, setOpen] = useState(false)
   const [choice, setChoice] = useState(0)
   const { choices, shortfall, recommended } = packOptions(CREDIT_PACKS, balance, cost)
@@ -30,12 +32,23 @@ export function CreditPicker({ source, balance, cost, preserveTab = false, class
   const fmt = (n: number) => n.toLocaleString(uiLocale, { maximumFractionDigits: 1 })
   const separate = preserveTab || source !== 'translator'
 
+  // Close the restored picker when the user returns with the browser Back button.
+  // Keep the manual recovery link visible if navigation never happened.
+  useEffect(() => {
+    if (!open) return
+    const restored = (event: PageTransitionEvent) => { if (event.persisted) setOpen(false) }
+    window.addEventListener('pageshow', restored)
+    return () => window.removeEventListener('pageshow', restored)
+  }, [open])
+
   return (
     <Dialog.Root open={open} onOpenChange={next => {
-      if (loading) return
+      if (loading && !recovery) return
+      if(!next)recovery?.close()
       setOpen(next)
       if (next) {
         setChoice(recommended?.credits || 0)
+        if (source==='next-file') track('continue_prices',{credits:cost})
         analytics.pricingViewed(source)
         track('pack_offer', { source, need: shortfall })
       }
@@ -74,7 +87,7 @@ export function CreditPicker({ source, balance, cost, preserveTab = false, class
               <label key={pack.credits} className={'flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border p-3 ' +
                 (pack.credits === selected?.credits ? 'border-primary bg-primary/5 ring-1 ring-primary' : 'hover:bg-muted/50')}>
                 <input type="radio" name="credit-pack" value={pack.credits} className="h-5 w-5 shrink-0 accent-primary"
-                  checked={pack.credits === selected?.credits} onChange={() => setChoice(pack.credits)} />
+                  checked={pack.credits === selected?.credits} onChange={() => {recovery?.close();setChoice(pack.credits)}} />
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold">{tr('%1 credits', fmt(pack.credits))}</span>
                   {pack.credits === recommended?.credits && shortfall > 0 && (
@@ -98,13 +111,16 @@ export function CreditPicker({ source, balance, cost, preserveTab = false, class
             </p>}
           </div>
           <Button type="button" className="h-auto min-h-12 w-full gap-2 whitespace-normal rounded-xl"
-            disabled={!selected || loading !== null}
+            disabled={!selected || loading !== null||!!recovery}
             onClick={async () => {
-              if (selected && await checkout(selected.credits, source, separate)) setOpen(false)
+              if (!selected) return
+              if (sample) track('sample_checkout', {credits:selected.credits, source:'picker'})
+              if (await checkout(selected.credits, source, separate) && separate) setOpen(false)
             }}>
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <LockKeyhole className="h-4 w-4" />}
             {loading ? tr('Opening secure payment…') : selected ? tr('Continue to Stripe · %1 USD', selected.price) : tr('Buy Credits')}
           </Button>
+          <CheckoutRecovery item={selected?.credits===recovery?.credits?recovery:undefined}/>
           <p className="mt-2 text-center text-xs text-muted-foreground">{separate
             ? tr('Payment opens in another tab so your files stay here.')
             : tr('Your file will be ready when you return. You choose when to start.')}</p>

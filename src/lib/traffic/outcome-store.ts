@@ -14,7 +14,7 @@ async function calculate(today: string): Promise<Comparison> {
   const middle = shiftDay(today, -30)
   const range = (name: string) => db.collection(name)
     .where('createdAt', '>=', pragueDayStart(from)).where('createdAt', '<', pragueDayStart(today))
-  const [accounts, jobs, payments, transactions, usage, free, debits, cohorts, votes] = await Promise.all([
+  const [accounts, jobs, payments, transactions, usage, free, debits, cohorts, votes, checkouts] = await Promise.all([
     range('users').select('createdAt').get(),
     range('translation_jobs').select('createdAt', 'userId', 'status', 'paymentKind', 'subtitleCount', 'processingTimeMs', 'creditsCharged').get(),
     range('payments').select('createdAt', 'userId', 'stripeSessionId', 'credits', 'amount', 'currency', 'status').get(),
@@ -25,6 +25,8 @@ async function calculate(today: string): Promise<Comparison> {
     range('credit_transactions').select('createdAt', 'type', 'userId', 'credits', 'description').get(),
     db.collection('translation_retention').where('first', '>=', +pragueDayStart(from)).where('first', '<', +pragueDayStart(today)).get(),
     db.collection('translation_ratings').where('at', '>=', +pragueDayStart(from)).where('at', '<', +pragueDayStart(today)).get(),
+    // Rare checkout events only. Do not equate opening a checkout with a sale.
+    db.collection('traffic_events').where('type','==','checkout').select('ts','uid').limit(10001).get().catch(()=>null),
   ])
   const tx = new Map(transactions.docs.map(d => [d.get('stripeSessionId'), d.data()]))
   const date = (timestamp: { toDate(): Date }) => {
@@ -57,7 +59,9 @@ async function calculate(today: string): Promise<Comparison> {
   return {
     retention: retentionReport(cohortRows(new Map(free.docs.map(d => [d.id, d.get('freeTranslationCompletedAt').toMillis()])),
       cohorts.docs.map(d => ({ ...d.data(), uid: d.id } as FirstResult))),
-      rows.sales, votes.docs.map(d => d.data() as Rating), +pragueDayStart(today), rows.jobs),
+      rows.sales, votes.docs.map(d => d.data() as Rating), +pragueDayStart(today), rows.jobs,
+      checkouts && checkouts.size<=10000 ? checkouts.docs.flatMap(d=>d.get('uid') && d.get('ts')
+        ? [{uid:d.get('uid'),at:d.get('ts').toMillis()}] : []) : undefined),
     current: outcomes(rows, middle, shiftDay(today, -1)),
     previous: outcomes(rows, from, shiftDay(middle, -1)),
     fortnight: outcomes(rows, shiftDay(today, -14), shiftDay(today, -1)),

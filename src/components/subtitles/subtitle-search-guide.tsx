@@ -40,7 +40,7 @@ export function SubtitleSearchGuide({ lang, locale = 'en' }: { lang?: string; lo
       />
       <section>
         <h2>{tr('Already have a subtitle file?')}</h2>
-        <p>{tr('Translate it into 94 languages with the timing intact. Your first file is free.')}</p>
+        <p>{tr('Translate into 94 languages with the timing intact. Try 5 minutes free.')}</p>
         <Link className="sb-primary" prefetch={false} href={localPath('/translate')}>{tr('Translate subtitles')} <ArrowRight size={17}/></Link>
         <div>
           <Link prefetch={false} href={localPath('/tools/subtitle-sync')}>{tr('Fix a timing offset')} <ArrowRight size={16}/></Link>

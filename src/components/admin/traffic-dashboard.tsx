@@ -1,5 +1,6 @@
 'use client'
 
+import {CheckoutPanel} from './checkout-report'
 import { useEffect, useState } from 'react'
 import { adminFetch } from '@/lib/admin-fetch'
 import { OPT_OUT_KEY, isOptedOut } from '@/lib/traffic/client'
@@ -25,7 +26,26 @@ const STATUS: Record<string, string> = {
   unlisted: 'titul není na OpenSubtitles',
   error: 'chyba kontroly',
 }
+const googleIssueName = (value:string) => {
+  const names:Record<string,string> = {
+    login:'Přihlášení',register:'Registrace',record:'Záznam registrace',popup:'Okno Google',init:'Inicializace',check:'Kontrola účtu',
+    profile:'Profil',legacy:'Starší měření',denied:'Zamítnuto',permissions:'Oprávnění',failed:'Blíže neurčeno',
+    cancelled:'Zavření nebo zrušení',blocked:'Blokované okno',unsupported:'Nepodporovaný prohlížeč',storage:'Úložiště',
+    throttled:'Časté pokusy',unavailable:'Nedostupnost',account:'Jiný způsob přihlášení',network:'Spojení',configuration:'Nastavení služby',
+  }
+  return [...new Set(value.split('/').map(k=>names[k] || k))].join(' · ')
+}
 const FEATURES: Array<[string, string]> = [
+  ['os_manual_open','Otevření OpenSubtitles při omezení'],
+  ['os_manual_ready','Náhradní soubor připravený u výsledku'],
+  ['os_manual_done','Dokončený překlad náhradního souboru'],
+  ['verify_restore','Obnovení souboru při návratu v jiné kartě'],
+  ['verify_restore_miss','Chybějící nebo nedostupná záloha po návratu'],
+  ['verify_same_tab','Soubor při návratu zůstal v kartě'],
+  ['verify_no_session','Návrat k souboru bez přihlášení v prohlížeči'],
+  ['google_login_start','Přihlášení přes Google zahájeno'],
+  ['google_login_error','Chyba nebo zrušení při přihlášení přes Google'],
+  ['google_email_fallback','Po potížích s Googlem zvolili e-mail'],
   ['rating_view', 'Hodnocení: zobrazení výzvy'],
   ['rating_saved', 'Hodnocení: uložené hvězdičky'],
   ['rating_reason', 'Hodnocení: výběr důvodu'],
@@ -89,6 +109,7 @@ const FEATURES: Array<[string, string]> = [
   ['pricing_view', 'Viděli ceník'],
   ['checkout', 'Šli k platbě'],
   ['purchase', 'Zaplatili'],
+  ['purchase_visible','Nákupní tlačítko viditelné alespoň sekundu u souboru'],
   ['credit_shortfall', 'Na překlad chyběly kredity'],
   ['pack_offer', 'Otevřeli nabídku kreditů v překladači'],
   ['pack_selected', 'Vybrali balíček a pokračovali ke Stripe'],
@@ -210,6 +231,7 @@ export function TrafficDashboard() {
       </div>
 
       <TrafficLivePanel />
+      {t && <CheckoutPanel/>}
       {t?.generation && <GenerationAnalytics report={t.generation} />}
       <SearchAnalytics />
       <ImportMonitor />
@@ -255,6 +277,35 @@ export function TrafficDashboard() {
               Nové účty podle databáze · {fmt(t.db?.signups)} · přihlášení {fmt(c('login'))}×
               {entries(t.signupMethods).map(([k, v]) => ' · ' + k + ' ' + fmt(v))}
             </p>
+            {!!Object.keys(t.restoreIssues??{}).length && <details className="mt-4 border-t pt-2">
+              <summary className="cursor-pointer py-2 text-sm font-medium">Obnova souboru po návratu podle zařízení</summary>
+              <table className="w-full text-right text-sm tabular-nums">
+                <thead><tr><th className="text-start">Důvod neúspěšné obnovy</th><th>Mobil</th><th>Ostatní</th></tr></thead>
+                <tbody>{[
+                  ['expired','Vypršela platnost zálohy'],['replaced','V kartě je vybraný jiný soubor'],
+                  ['storage','Nedostupné úložiště'],['owner','Účet nebo zálohu nelze ověřit'],
+                  ['unreadable','Nečitelný soubor'],['missing','Soubor ani záloha nenalezeny'],['other','Jiná příčina'],
+                ].map(([key,label])=><tr key={key} className="border-t"><th className="py-1 text-start font-normal">{label}</th>
+                  <td>{fmt(t.restoreIssues?.[key+'/mobile']??0)}</td><td>{fmt(t.restoreIssues?.[key+'/other']??0)}</td></tr>)}</tbody>
+              </table>
+              <p className="mt-2 text-xs text-muted-foreground">Počítáme pokusy. Pokud prohlížeč data už smazal, starší odkaz a prázdné úložiště nelze zpětně rozlišit.</p>
+            </details>}
+            {!!Object.keys(t.googleIssues??{}).length && <details className="mt-4 border-t pt-2">
+              <summary className="cursor-pointer py-2 text-sm font-medium">Google · chyby a zrušené pokusy</summary>
+              <ShareList rows={shares(t.googleIssues || {},googleIssueName)} limit={24}/>
+              <p className="text-xs text-muted-foreground">Počítáme jednotlivé události. Jeden člověk může zkusit registraci vícekrát. Chyba zápisu po přihlášení nemusí znamenat neúspěšné přihlášení.</p>
+            </details>}
+          </Panel>
+          <Panel title="Pokračování po stažení překladu zdarma" note="Od zavedení měření">
+            <FeatureTable counts={t.counts} uniq={t.uniq} features={[
+              ['continue_view','Zobrazila se možnost pokračovat'],['continue_browse','Otevřeli výběr souboru'],
+              ['continue_selected','Vybrali soubor'],['continue_cancel','Potvrdili zrušení výběru v prohlížeči'],
+              ['continue_media','Vybrali zvuk nebo video'],['continue_archive','Vybírali uvnitř ZIPu'],['continue_invalid','Soubor se nepodařilo načíst'],
+              ['continue_visible','Viděli tlačítko nákupu alespoň sekundu'],['continue_episode','Vyhledali další epizodu'],['continue_prices','Prohlédli si balíčky u výsledku'],
+              ['continue_ready','Připravili další soubor'],['continue_search','Přešli na vyhledávání'],
+              ['continue_cost','Viděli nabídku kreditů k dalšímu souboru'],['continue_pack','Zvolili doporučený balíček'],
+            ]}/>
+            <p className="mt-2 text-xs text-muted-foreground">Zrušení hlásí podporované prohlížeče. Viditelnost vyžaduje alespoň polovinu tlačítka a nezakrytý střed. Volba balíčku neznamená zaplacení. Dokončené nákupy a překlady za kredity jsou v porovnání účtů a tržeb.</p>
           </Panel>
 
           <Panel title="🌐 Odkud lidé chodí a co pak udělají" note="Zdroj první stránky dne">
@@ -391,8 +442,8 @@ function ConvTable({ rows, label, mono = false }: { rows: Array<[string, Conv]>;
   )
 }
 
-function FeatureTable({ counts, uniq }: { counts: Record<string, number>; uniq: Record<string, number> }) {
-  const rows = FEATURES.filter(([type]) => (counts?.[type] ?? 0) > 0)
+function FeatureTable({ counts, uniq, features=FEATURES }: { counts: Record<string, number>; uniq: Record<string, number>; features?:Array<[string,string]> }) {
+  const rows = features.filter(([type]) => (counts?.[type] ?? 0) > 0)
   if (rows.length === 0) return <Empty>Zatím žádné akce, objeví se s prvními návštěvníky.</Empty>
   const max = Math.max(1, ...rows.map(([type]) => uniq?.[type] ?? 0))
   return (

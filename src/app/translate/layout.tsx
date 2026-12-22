@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = {
   title: 'Translate Subtitles',
-  description: 'Translate subtitle files with context-aware AI while preserving timing. Your first complete subtitle file is free with no card required.',
+  description: 'Translate subtitle files with context-aware AI while preserving timing. Try a 5-minute sample without a card.',
   keywords: [
     'subtitle translation',
     'AI subtitle translator',
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   ],
   openGraph: {
     title: 'Translate Subtitles - SubtitleBot',
-    description: 'Translate your first complete subtitle file free. 100+ language pairs with context-aware AI.',
+    description: 'Translate a 5-minute subtitle sample free. 100+ language pairs with context-aware AI.',
     url: '/translate',
     images: [
       {

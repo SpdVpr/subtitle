@@ -16,13 +16,14 @@ export function isVisibleControl(el: HTMLElement) {
   return !!hit && el.contains(hit)
 }
 
-export function useExposure(ref: RefObject<HTMLElement | null>, key: string, notify: () => void) {
+export function useExposure(ref: RefObject<HTMLElement | null>, key: string, notify: () => void, minimumMs=0) {
   const callback = useRef(notify)
   useLayoutEffect(() => { callback.current = notify })
   useEffect(() => {
     const el = ref.current
     if (!key || !el || isOptedOut()) return
     let stopped = false
+    let since:number|undefined
     let timer: ReturnType<typeof setTimeout> | undefined
     let observer: IntersectionObserver | undefined
     const stop = () => {
@@ -34,12 +35,18 @@ export function useExposure(ref: RefObject<HTMLElement | null>, key: string, not
       window.removeEventListener('resize', check)
     }
     function check() {
-      if (!el || stopped || document.visibilityState !== 'visible') return
+      if (!el || stopped) return
       clearTimeout(timer)
+      if(document.visibilityState!=='visible'){since=undefined;return}
       if (isVisibleControl(el)) {
+        const now=performance.now()
+        since??=now
+        const remaining=minimumMs-(now-since)
+        if(remaining>0){timer=setTimeout(check,Math.min(remaining,250));return}
         stop()
         callback.current()
       } else {
+        since=undefined
         const r = el.getBoundingClientRect()
         // Check for dismissal of a covering overlay without observing the whole DOM.
         if (r.bottom > 0 && r.top < innerHeight) timer = setTimeout(check, 750)
@@ -55,7 +62,7 @@ export function useExposure(ref: RefObject<HTMLElement | null>, key: string, not
     }
     check()
     return stop
-  }, [ref, key])
+  }, [ref, key,minimumMs])
 }
 
 export function useTranslatorTrace(state: TraceState, source: string) {

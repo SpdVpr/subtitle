@@ -45,6 +45,7 @@ export async function reserveTranslationPayment(options: {
   model: TranslationModel
   maxCredits?: number
   videoTranscript?: string
+  paidFull?: boolean
   description: string
 }): Promise<TranslationPaymentReservation> {
   const { userId, subtitleCount, model, description } = options
@@ -75,7 +76,7 @@ export async function reserveTranslationPayment(options: {
           !(grant.expires?.toMillis?.()>Date.now()) || grant.hash!==transcriptHash(options.videoTranscript!))
         throw Error('TRANSLATION_LIMIT')
     }
-    const canUseFreeTranslation = subtitleCount>0 && (included ||
+    const canUseFreeTranslation = !options.paidFull && subtitleCount>0 && (included ||
       (firstFileAvailable(user) && await serverTrialDecision(userId,tx)===true))
 
     if (attempt && jobId) tx.create(attempt, { jobId, createdAt: FieldValue.serverTimestamp() })
@@ -91,7 +92,8 @@ export async function reserveTranslationPayment(options: {
 
     // An automatic follow-up must never exceed the quote, including when a
     // second tab has consumed a previously free translation in the meantime.
-    if (options.maxCredits !== undefined && creditsRequired > options.maxCredits)
+    if ((options.paidFull && options.maxCredits === undefined) ||
+        (options.maxCredits !== undefined && creditsRequired > options.maxCredits))
       throw new Error('TRANSLATION_LIMIT')
 
     const currentBalance = Number(user.creditsBalance || 0)
@@ -115,7 +117,7 @@ export async function reserveTranslationPayment(options: {
   })
 }
 
-export async function completeFreeTranslation(userId: string, claimId: string): Promise<void> {
+export async function completeFreeTranslation(userId: string, claimId: string, preview = false): Promise<void> {
   const db = getAdminDb()
   const userRef = db.collection('users').doc(userId)
   await db.runTransaction(async (tx) => {
@@ -137,8 +139,8 @@ export async function completeFreeTranslation(userId: string, claimId: string): 
     await db.collection('notifications').doc(`free_translation_complete_${userId}`).set({
       userId,
       type: 'first_translation_completed',
-      title: 'Your first translation is ready',
-      message: 'Keep your result. If SubtitleBot worked for you, continue with pay-as-you-go credits that never expire.',
+      title: preview ? 'Your subtitle preview is ready' : 'Your first translation is ready',
+      message: preview ? 'Download the free sample or finish the full file with credits.' : 'Keep your result. If SubtitleBot worked for you, continue with pay-as-you-go credits that never expire.',
       url: '/buy-credits',
       read: false,
       createdAt: new Date().toISOString(),

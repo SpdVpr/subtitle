@@ -31,10 +31,10 @@ export async function internationalMetadata({ params }: Props): Promise<Metadata
   const path = '/' + segments.join('/')
   const [section, type] = segments
   let title = titles[path] ? tr(titles[path]) : ''
-  let description = tr('Find subtitles for movies and TV shows, translate them into 94 languages and keep the original timing. Your first file is free.')
+  let description = tr('Find film and TV subtitles in 94 languages. Download a free 5-minute translation sample.')
   let index = !privatePaths.includes(path)
   if (path === '/') description = tr('Find subtitles for a film or series, translate a file into one of 94 languages or create timed subtitles from the audio in your video.')
-  if (path === '/pricing' || path === '/buy-credits') description = tr('Credits for transcription and translation') + ' · ' + tr('First file free · Subtitles or video')
+  if (path === '/pricing' || path === '/buy-credits') description = tr('Credits for transcription and translation') + ' · ' + tr('5 minutes free · Full files use credits')
   if (section === 'subtitles' && (type === 'movie' || type === 'tv') && segments.length >= 3) {
     return catalogMetadata(type, segments.slice(2).join('/'), locale)
   } else if (section === 'subtitles' && !title && segments.length === 2) {

@@ -96,6 +96,17 @@ const pay = () => webhook.POST({ text: async () => '', headers: new Headers({ 's
 for (const extra of [{ credits: 100 }, { credits: -1 }, { locale: '../' }, { source: 'bad' }]) {
   assert.equal((await start(extra)).status, 400)
 }
+for (const source of ['translator', 'store', 'next-file', 'batch']) {
+  assert.equal((await start({ source, device: 'mobile', measure: false })).status, 200)
+  assert.deepEqual(session.payment_method_types, ['card'])
+  assert.deepEqual(session.wallet_options, { link: { display: 'never' } })
+  assert.deepEqual(session.line_items, [{ price: CREDIT_PACKS[0].priceId, quantity: 1 }])
+}
+for (const device of ['desktop', 'tablet', undefined]) {
+  assert.equal((await start({device})).status, 200)
+  assert.deepEqual(session.payment_method_types, ['card', 'link'])
+  assert.equal(session.wallet_options, undefined)
+}
 assert.equal((await start({ source: 'batch', locale: 'pt-br', separate: true })).status, 200)
 assert.equal(session.cancel_url, 'https://example.invalid/pt-br/success?cancelled=1&separate=1')
 assert.equal((await start({})).status, 200)

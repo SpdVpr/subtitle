@@ -5,7 +5,7 @@ import type { GenerationReport } from '@/lib/traffic/generation'
 import { Panel, Kpi, Empty, fmt, pct, duration, languageName } from './traffic-ui'
 
 const placements:Record<string,string>={
-  search:'Hledání bez výsledků',results:'Výsledky hledání',catalog:'Katalog bez titulků',
+  translator:'Soubor vybraný v překladači', search:'Hledání bez výsledků',results:'Výsledky hledání',catalog:'Katalog bez titulků',
   'catalog-results':'Katalog s titulky','season-results':'Seznam dílů',anime:'Anime bez titulků','anime-results':'Výsledky anime',
 }
 const labels:Record<string,string>={
@@ -20,7 +20,7 @@ const labels:Record<string,string>={
   film:'61 až 120 minut',long:'Přes 120 minut',
 }
 const reasons:Record<string,string>={
-  ...labels,track:'Chybí zvuková stopa',format:'Nečitelný formát',codec:'Nepodporovaný kodek',duration:'Neplatná délka',
+  ...labels,access:'Soubor není dostupný místně',empty:'Prázdný soubor',decode:'Nepodporovaný vstupní zvuk',encode:'Nepodařilo se převést zvuk',track:'Chybí zvuková stopa',format:'Nečitelný formát',codec:'Nepodporovaný kodek',duration:'Neplatná délka',
   audio:'Zpracování zvuku',account:'Přihlášení nebo ověření',provider:'Služba přepisu',preview:'Denní limit ukázky',
   limit:'Překročení schválené ceny',translation:'Chyba překladu',unconfirmed:'Nepotvrzený výsledek',
   trial:'Nárok zdarma vyčerpán',restart:'Nutný nový začátek',busy:'Služba je vytížená',
@@ -82,6 +82,7 @@ export function GenerationAnalytics({report:g}:{report:GenerationReport}) {
         <p className="mt-3 text-xs text-muted-foreground">Počítáme výběry souboru od začátku podrobného měření. Podíl je z předchozího kroku pro tentýž výběr během dne. Opakování přepisu nezvyšuje počet souborů.</p>
       </section>
       <List title="Ukázky a pokračování" items={[
+        ['Převzato z překladače',f('handoff')],['Přihlášení s připraveným souborem',f('account_ready')],
         ['Spustili minutovou ukázku',f('preview')],['Dokončili ukázku',f('previewDone')],
         ['Získali ukázku s překladem',f('translatedPreview')],['Stáhli ukázku',f('sampleDownload')],
         ['Po ukázce spustili celý přepis',fmt(f('previewToFull'))+' · '+pct(f('previewToFull'),f('previewDone'))],
@@ -92,6 +93,23 @@ export function GenerationAnalytics({report:g}:{report:GenerationReport}) {
         ['Stáhli část přepisu',f('partialDownload')],['Stáhli celý originál',f('originalDownload')],['Stáhli překlad',f('translatedDownload')],
       ]}/>
     </div>}
+    {tab===0 && <section className="mt-5 border-t pt-4">
+      <h3 className="font-semibold">Jak dopadla videa vybraná v překladači</h3>
+      <p className="my-2 text-xs text-muted-foreground">Návštěvníka počítáme jednou denně v každém sloupci. Ukázku lze přeskočit. Poslední řádek vyžaduje všechny tři kroky u stejného souboru.</p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[480px] text-right text-sm tabular-nums">
+          <thead><tr><th className="text-start">Návštěvníci od zavedení měření</th>
+            <th>Z překladače</th><th>Ostatní výběry</th></tr></thead>
+          <tbody>{[
+            ['selected','Vybrali soubor'],['previewDone','Dokončili ukázku'],
+            ['account_ready','Vrátili se s ověřeným účtem'],['afterRegister','Z toho po pokusu o registraci'],
+            ['started','Spustili celý přepis'],['downloaded','Klikli na stažení celého výsledku'],
+            ['afterSampleDownload','Ukázka bez přihlášení → ověřený účet → stažení výsledku'],
+          ].map(([key,label])=><tr key={key} className="border-t"><th className="py-2 text-start font-normal">{label}</th>
+            <td>{fmt(p('transfer_'+key))}</td><td>{fmt(p('direct_'+key))}</td></tr>)}</tbody>
+        </table>
+      </div>
+    </section>}
     {tab===1 && <div className="grid gap-6 lg:grid-cols-2">
       <div className="space-y-4">
         <List title="Poslední krok bez stažení výsledku" items={ordered(g.last)}/>
@@ -106,6 +124,7 @@ export function GenerationAnalytics({report:g}:{report:GenerationReport}) {
       <div className="space-y-5">
         <List title="Chyby podle kroku a příčiny" items={ordered(g.problems,problem)}/>
         <List title="Co se stalo při zpracování" items={[
+          ['Obnovené rozpracované soubory',f('restored')],['Automatické opakování po výpadku',f('reconnecting')],['Náhradní převod do MP3',f('mp3_fallback')],
           ['Chyby během ukázky',a('previewError')],['Chyby po první části',a('laterPart')],['Výběry s chybou',f('error')],
           ['I přes chybu získali výsledek',f('recovered')],['Ruční zastavení',f('stopped')],['Přepis bez rozpoznané řeči',f('silent')],
         ]}/>
@@ -128,6 +147,21 @@ export function GenerationAnalytics({report:g}:{report:GenerationReport}) {
           <tbody>{Object.entries(g.devices).map(([k,d])=><tr key={k} className="border-t"><td className="py-2 text-left">{labels[k]}</td>
             <td>{fmt(d.selected)}</td><td>{fmt(d.started)}</td><td>{fmt(d.finished)}</td><td>{fmt(d.errors)}</td></tr>)}</tbody>
         </table></div>
+      </section>
+      <section className="min-w-0 lg:col-span-2">
+        <h3 className="mb-2 font-semibold">Čas a přerušení podle zařízení</h3>
+        <div className="overflow-x-auto"><table className="w-full min-w-[690px] text-right text-sm tabular-nums">
+          <thead><tr>{['Zařízení','První část','Výsledek','Stažení','Stop při převodu','Stop při přepisu','Stop při překladu','Náhradní čtení'].map(k=><th key={k} className="p-1">{k}</th>)}</tr></thead>
+          <tbody>{Object.keys(g.devices).map(device=>{
+            const n=(name:string)=>g.videoSteps?.[device+'_'+name]||0
+            const avg=(name:string)=>n(name+'N')?duration(n(name+'Time')/n(name+'N'))+' ('+n(name+'N')+')':'—'
+            return <tr key={device} className="border-t"><th className="py-2 text-start">{labels[device]}</th>
+              <td>{avg('first')}</td><td>{avg('finish')}</td>
+              {['downloaded','stop_encoding','stop_transcribing','stop_translating','safeReader'].map(k=><td key={k}>{fmt(n(k))}</td>)}
+            </tr>
+          })}</tbody>
+        </table></div>
+        <p className="mt-1 text-xs text-muted-foreground">Průměr od spuštění do první odpovědi a do výsledku ve zvoleném jazyce. V závorce je počet měření. Čas výsledku je orientační, může zahrnovat i pauzy. Počítáme výběry od zavedení měření.</p>
       </section>
       <List title="Vybrané formáty" items={ordered(g.formats)}/>
       <List title="Kodek načtené zvukové stopy" items={ordered(g.codecs)}/>

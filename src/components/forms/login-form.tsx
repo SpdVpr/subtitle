@@ -1,4 +1,6 @@
 'use client'
+import { googleFailure, googleHint } from '@/lib/google-auth'
+import { track } from '@/lib/traffic/client'
 import { PendingFile } from './pending-file'
 import { useSite } from '@/i18n/client'
 
@@ -39,15 +41,17 @@ const createLoginSchema = (locale: 'en' | 'cs', tr: (key: string) => string) => 
 type LoginFormData = z.infer<ReturnType<typeof createLoginSchema>>
 
 interface LoginFormProps {
+  inline?: { change:()=>void; back:string; onAttempt:()=>void }
   locale?: 'en' | 'cs'
 }
 
-export function LoginForm({ locale = 'en' }: LoginFormProps) {
+export function LoginForm({ locale = 'en', inline }: LoginFormProps) {
   const { tr, localPath } = useSite()
 
   const [isLoading, setIsLoading] = useState(false)
+  const [suggestEmail,setSuggestEmail] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const { signIn, signInWithGoogle, user } = useAuth()
+  const { signIn, signInWithGoogle, user, loading:authLoading } = useAuth()
   const router = useRouter()
   const [returnPath, setReturnPath] = useState('/translate')
   useEffect(() => { setReturnPath(currentRedirect('/translate')) }, [])
@@ -86,11 +90,10 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
 
   // Redirect to dashboard if already logged in and reset loading state
   useEffect(() => {
-    if (user) {
-      setIsLoading(false) // Reset loading state when user is authenticated
+    if (!inline && user && !isLoading) {
       router.push(localPath(currentRedirect(locale === 'cs' ? '/cs/dashboard' : '/dashboard')))
     }
-  }, [user, router, locale])
+  }, [user, router, locale, isLoading])
 
   const {
     register,
@@ -104,10 +107,11 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
   const onSubmit = async (data: LoginFormData) => {
     setIsLoading(true)
     setError(null)
+    setSuggestEmail(false)
 
     try {
+      inline?.onAttempt()
       await signIn(data.email, data.password)
-      router.push(localPath(currentRedirect(locale === 'cs' ? '/cs/dashboard' : '/dashboard')))
     } catch (error: any) {
       console.error('Login error:', error)
 
@@ -134,16 +138,20 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
   }
 
   const handleGoogleSignIn = async () => {
+    if (isLoading || authLoading) return
     setIsLoading(true)
+    setSuggestEmail(false)
     setError(null)
-
     try {
+      inline?.onAttempt()
+      track('google_login_start')
       await signInWithGoogle()
-      router.push(localPath(currentRedirect(locale === 'cs' ? '/cs/dashboard' : '/dashboard')))
-    } catch (error: any) {
-      setError(error.message || tr("Failed to sign in with Google"))
-      setIsLoading(false)
-    }
+    } catch (error) {
+      const { phase,reason } = googleFailure(error)
+      track('google_login_error',{method:'google',phase,reason})
+      setSuggestEmail(reason !== 'denied' && reason !== 'throttled')
+      setError(googleHint(reason,tr))
+    } finally { setIsLoading(false) }
   }
 
   const quickLogin = async (email: string, password: string) => {
@@ -153,22 +161,22 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
   }
 
   return (
-    <Card className="sb-auth-panel w-full max-w-md mx-auto">
-      <CardHeader>
+    <Card className={inline?'sb-auth-panel gen-embedded w-full max-w-md mx-auto':'sb-auth-panel w-full max-w-md mx-auto'}>
+      {!inline && <CardHeader>
         <h1>{t.title}</h1>
         <CardDescription>
           {t.description}
         </CardDescription>
-      </CardHeader>
+      </CardHeader>}
       <CardContent className="space-y-6">
-        <PendingFile />
+        {!inline && <PendingFile />}
         {/* Google Sign-in Button */}
         <Button
           type="button"
           className="w-full"
           size="lg"
           onClick={handleGoogleSignIn}
-          disabled={isLoading}
+          disabled={isLoading || authLoading}
         >
           {isLoading ? (
             <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -191,19 +199,23 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
 
         {/* Error Message */}
         {error && (
-          <div className="flex items-center space-x-2 text-red-600 bg-red-50 p-3 rounded-md">
+          <div role="alert" className="flex flex-wrap items-center gap-2 text-red-600 bg-red-50 p-3 rounded-md">
             <AlertCircle className="h-4 w-4" />
             <span className="text-sm">{error}</span>
           </div>
         )}
 
+        {suggestEmail && <button type="button" className="min-h-11 text-sm font-semibold text-primary underline"
+          onClick={()=>{track('google_email_fallback',{step:'login'});document.getElementById('email')?.focus()}}>
+          {tr('Continue with email')}
+        </button>}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           <div className="space-y-2">
             <label htmlFor="email" className="text-sm font-medium">
               {t.email}
             </label>
             <Input
-              id="email"
+              id="email" autoComplete="email" inputMode="email" autoCapitalize="none"
               type="email"
               placeholder={locale === 'cs' ? 'Zadejte váš email' : tr("Enter your email")}
               {...register('email')}
@@ -219,7 +231,7 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
               {t.password}
             </label>
             <Input
-              id="password"
+              id="password" autoComplete="current-password"
               type="password"
               placeholder={locale === 'cs' ? 'Zadejte heslo' : tr("Enter your password")}
               {...register('password')}
@@ -242,6 +254,7 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
 
           <div className="text-center space-y-2">
             <Link
+              target={inline?'_blank':undefined} rel={inline?'noopener':undefined}
               href={localPath(locale === 'cs' ? '/cs/forgot-password' : '/forgot-password')}
               className="text-sm text-primary hover:underline"
             >
@@ -249,9 +262,8 @@ export function LoginForm({ locale = 'en' }: LoginFormProps) {
             </Link>
             <p className="text-sm text-gray-600">
               {t.dontHaveAccount}{' '}
-              <Link href={localPath(`${locale === 'cs' ? '/cs/register' : '/register'}?redirect=${encodeURIComponent(returnPath)}`)} className="text-primary hover:underline">
-                {t.signUp}
-              </Link>
+              {inline ? <button type="button" onClick={inline.change} disabled={isLoading} className="font-medium text-primary underline">{t.signUp}</button> :
+                <Link href={localPath(`${locale === 'cs' ? '/cs/register' : '/register'}?redirect=${encodeURIComponent(returnPath)}`)} className="text-primary hover:underline">{t.signUp}</Link>}
             </p>
           </div>
         </form>
