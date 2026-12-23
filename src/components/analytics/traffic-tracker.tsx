@@ -100,13 +100,14 @@ export function TrafficTracker() {
     }
   }, [user?.uid, pathname])
 
-  // Heartbeat for the live view and the time on the site: once a minute while the page is in front.
+  // Heartbeat for the live view and the time on the site: about every two minutes while the page is in front.
+  // Checked more often than sent, so the gap stays under ACTIVE_GAP_MS in traffic/store.ts.
   useEffect(() => {
     if (skipped(pathname)) return
     const beat = () => {
-      if (document.visibilityState === 'visible' && sinceLastSend() > 50_000) track('ping')
+      if (document.visibilityState === 'visible' && sinceLastSend() > 105_000) track('ping')
     }
-    const id = setInterval(beat, 60_000)
+    const id = setInterval(beat, 20_000)
     const onVisible = () => {
       if (document.visibilityState === 'visible') beat()
     }

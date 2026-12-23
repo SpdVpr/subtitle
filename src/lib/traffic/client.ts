@@ -14,11 +14,16 @@ interface QueuedEvent {
   r?: string
   s?: string
   props?: Record<string, string | number | boolean>
+  at: number
 }
 
 export const OPT_OUT_KEY = 'subtitlebot-no-track'
 export const DEV_TRACK_KEY = 'subtitlebot-track-dev'
 const ENDPOINT = '/api/a'
+/** Every batch is a billed function call, so wait for more events to join it. Leaving the page sends at once. */
+const FLUSH_AFTER_MS = 15_000
+/** The server accepts 25 events per batch (MAX_EVENTS in core.ts). */
+const FLUSH_AT_EVENTS = 20
 
 const queue: QueuedEvent[] = []
 let timer: ReturnType<typeof setTimeout> | null = null
@@ -75,7 +80,7 @@ function cleanProps(props?: TrafficProps): Record<string, string | number | bool
 /** Leaving or hiding the page closes the measured time with one last heartbeat. */
 function onHide(): void {
   if (queue.length === 0 && sinceLastSend() > 15_000 && !isOptedOut()) {
-    queue.push({ t: 'ping', p: window.location.pathname })
+    queue.push({ t: 'ping', p: window.location.pathname, at: Date.now() })
   }
   flush()
 }
@@ -95,14 +100,15 @@ export function flush(): void {
     timer = null
   }
   if (queue.length === 0) return
-  lastSentAt = Date.now()
+  const now = Date.now()
+  lastSentAt = now
   let browserLang: string | undefined
   try {
     browserLang = navigator.language?.slice(0, 2).toLowerCase()
   } catch {
     browserLang = undefined
   }
-  const body = JSON.stringify({ u: userId, d: deviceType(), bl: browserLang, a: activity, ad: activityDetail, e: queue.splice(0, queue.length) })
+  const body = JSON.stringify({ u: userId, d: deviceType(), bl: browserLang, a: activity, ad: activityDetail, e: queue.splice(0, queue.length).map(({ at, ...event }) => ({ ...event, o: now - at })) })
   try {
     const blob = new Blob([body], { type: 'text/plain' })
     if (navigator.sendBeacon?.(ENDPOINT, blob)) return
@@ -112,7 +118,7 @@ export function flush(): void {
   void fetch(ENDPOINT, { method: 'POST', body, keepalive: true, headers: { 'Content-Type': 'text/plain' } }).catch(() => undefined)
 }
 
-/** Queue an event; it is sent within a few seconds or when the page hides. */
+/** Queue an event; it is sent within FLUSH_AFTER_MS or when the page hides, with its age so the stored time stays exact. */
 export function track(type: string, props?: TrafficProps, extra?: { ref?: string; source?: string; path?: string }): void {
   if (typeof window === 'undefined' || isOptedOut()) return
   listen()
@@ -122,7 +128,8 @@ export function track(type: string, props?: TrafficProps, extra?: { ref?: string
     ...(extra?.ref ? { r: extra.ref } : {}),
     ...(extra?.source ? { s: extra.source } : {}),
     props: cleanProps(props),
+    at: Date.now(),
   })
-  if (queue.length >= 10) flush()
-  else if (!timer) timer = setTimeout(flush, 4000)
+  if (queue.length >= FLUSH_AT_EVENTS) flush()
+  else if (!timer) timer = setTimeout(flush, FLUSH_AFTER_MS)
 }

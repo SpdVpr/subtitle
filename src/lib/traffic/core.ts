@@ -73,6 +73,8 @@ const CLIENT_ACTIVITIES = new Set(['translating'])
 const BOT_UA = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|preview|facebookexternalhit|embedly|quora|whatsapp|telegram|discord|curl|wget|python|node-fetch|axios|go-http|java\/|httpclient|monitor|uptime|pingdom|vercel|phantomjs|selenium|puppeteer|playwright/i
 const OWN_HOSTS = /(^|\.)subtitlebot\.com$|\.vercel\.app$|^localhost$|^127\.0\.0\.1$/
 const MAX_EVENTS = 25
+/** Batches leave within 15 s; anything much older is a sleeping tab or a wrong clock. */
+const MAX_EVENT_AGE_MS = 60_000
 const MAX_PROPS = 14
 const PRAGUE = 'Europe/Prague'
 
@@ -82,6 +84,8 @@ export interface IncomingEvent {
   refHost: string | null
   utm: string | null
   props: Record<string, string | number | boolean>
+  /** How long the event waited in the browser before it was sent, in ms. */
+  age: number
 }
 
 export function isBot(userAgent: string): boolean {
@@ -235,6 +239,7 @@ export function parseEvents(raw: unknown): IncomingEvent[] {
       utm: cleanString(record.s, 40)?.toLowerCase().replace(/[^a-z0-9._-]/g, '') || null,
       props: record.t.startsWith('generation_') ? videoProps(record.props) :
         flowTypes.has(record.t) ? flowProps(record.props) : cleanProps(record.props),
+      age: typeof record.o === 'number' && record.o > 0 ? Math.min(Math.round(record.o), MAX_EVENT_AGE_MS) : 0,
     })
   }
   return events

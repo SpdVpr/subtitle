@@ -3,7 +3,7 @@
  *
  * - traffic_events: one document per event (pings excluded), kept 400 days.
  * - traffic_presence: one document per visitor and day, refreshed by every batch
- *   and a 60 s heartbeat; it feeds the live view and the time spent on the site.
+ *   and a 2 min heartbeat; it feeds the live view and the time spent on the site.
  * - traffic_daily: one aggregated document per Prague day, which is all the
  *   admin page reads. Past days are finalised by the nightly cron; today is
  *   recomputed at most every few minutes when somebody looks.
@@ -29,8 +29,8 @@ const OS_EVENTS = new Set([
   'os_manual_open','os_manual_ready','os_manual_done','os_target_open','os_target_pick','os_target_dismiss','source_import','import_ready','import_reused','import_failed','import_quota','translation_start',
   'translation_done','translation_fail','os_episode_start','batch_file_done','batch_file_fail',
 ])
-/** Gaps up to this long between two signs of life count as time on the site. */
-const ACTIVE_GAP_MS = 120_000
+/** Gaps up to this long between two signs of life count as time on the site (the heartbeat comes within 140 s). */
+const ACTIVE_GAP_MS = 150_000
 /** A visit restarts after this long without a sign of life. */
 const VISIT_GAP_MS = 30 * 60_000
 const TODAY_MAX_AGE_MS = 10 * 60_000
@@ -123,13 +123,16 @@ export async function recordBatch(input: BatchInput): Promise<void> {
   const batch = db.batch()
   const lang = langOfPath(last.path)
   const expireAt = new Date(nowMs + EVENT_TTL_DAYS * DAY_MS)
+  const dayStart = pragueDayStart(day).getTime()
   for (const [sequence, event] of stored.entries()) {
+    // The batch waits in the browser; the event keeps the time it happened, within the stored day.
+    const at = new Date(Math.max(dayStart, nowMs - event.age))
     batch.set(db.collection(EVENTS).doc(), {
-      ts: now,
-      ...(event.type.startsWith('sample_') || event.type==='signup' || event.type==='signup_start' ? {sampleAt:now}:{}),
-      ...(event.type==='payment_step'?{checkoutAt:now}:{}),
+      ts: at,
+      ...(event.type.startsWith('sample_') || event.type==='signup' || event.type==='signup_start' ? {sampleAt:at}:{}),
+      ...(event.type==='payment_step'?{checkoutAt:at}:{}),
       ...((event.type === 'search' && event.props.source === 'opensubtitles' && Number(event.props.displayed ?? event.props.results) > 0) ||
-        OS_EVENTS.has(event.type) && typeof event.props.os === 'string' && /^[a-f0-9]{16}$/.test(event.props.os) ? { osAt: now } : {}),
+        OS_EVENTS.has(event.type) && typeof event.props.os === 'string' && /^[a-f0-9]{16}$/.test(event.props.os) ? { osAt: at } : {}),
       sequence,
       day,
       visitor: input.visitor,
@@ -448,7 +451,7 @@ export async function loadLive(): Promise<LiveSnapshot> {
     const data = doc.data()
     const lastSeen = toDate(data.lastSeen)?.getTime() ?? 0
     const visitStart = toDate(data.visitStart)?.getTime() ?? lastSeen
-    // Heartbeats land about once a minute; fill one- and two-minute holes so a
+    // Heartbeats land about every two minutes; fill one- and two-minute holes so a
     // visitor who stayed shows as present in every minute in between.
     const mins = (Array.isArray(data.mins) ? data.mins : []).filter((m: unknown): m is number => typeof m === 'number').sort((a: number, b: number) => a - b)
     const covered = new Set<number>()
@@ -482,7 +485,7 @@ export async function loadLive(): Promise<LiveSnapshot> {
 
   return {
     now: new Date(now).toISOString(),
-    active2: within(2 * 60_000).length,
+    active2: within(ACTIVE_GAP_MS).length,
     active5: live.length,
     active30: within(30 * 60_000).length,
     today: today.data().count,

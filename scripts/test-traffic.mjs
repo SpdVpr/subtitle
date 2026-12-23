@@ -13,9 +13,12 @@ const events = parseEvents([
   'junk',
 ])
 assert.equal(events.length, 3)
-assert.deepEqual(events[0], { type: 'page_view', path: '/subtitles/movie/inception-2010', refHost: 'google.co.in', utm: 'newsletter', props: {} })
+assert.deepEqual(events[0], { type: 'page_view', path: '/subtitles/movie/inception-2010', refHost: 'google.co.in', utm: 'newsletter', props: {}, age: 0 })
 assert.deepEqual(events[1].props, { to: 'cs', sec: 61.24, lines: 812, free: true })
 assert.equal(events[2].path, null)
+
+// The time an event waited in the browser is kept, but junk and sleeping tabs are capped.
+assert.deepEqual(parseEvents([12_345.6, -5, '9', undefined, 9e9].map((o) => ({ t: 'ping', p: '/', o }))).map((event) => event.age), [12_346, 0, 0, 0, 60_000])
 
 // Own hosts are not referrers; bots and devices.
 assert.equal(refHostOf('https://www.subtitlebot.com/translate'), null)
